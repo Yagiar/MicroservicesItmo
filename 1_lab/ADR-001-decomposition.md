@@ -103,27 +103,19 @@ Shipment (с Cargo), Pricing, Route (API и воркер Route Planner), Fleet (
 
 ### Уровень 2. Контейнеры
 
-Схема контейнеров разбита на обзорную и четыре фрагмента. На обзорной показаны только контейнеры и направления вызовов, хранилища и топики раскрыты во фрагментах.
+Все развёртывания и хранилища платформы: сервисы, части Route (API и Planner) и Tracking (Ingest, Writer, Query), шлюзы, базы данных, кэши и Kafka.
 
-**Обзор.** Исходник: [diagrams/c4-container.puml](diagrams/c4-container.puml).
+![C4, контейнеры](diagrams/c4-container.png)
 
-![C4, контейнеры: обзор](diagrams/c4-container.png)
+Исходник: [diagrams/c4-container.puml](diagrams/c4-container.puml).
 
-**Заказ и назначение рейса**: Shipment, Pricing с кэшем, Route API, Route Planner, Fleet. Исходник: [diagrams/c4-container-orders.puml](diagrams/c4-container-orders.puml).
+### Уровень 3. Компоненты
 
-![C4, контейнеры: заказ и назначение рейса](diagrams/c4-container-orders.png)
+Компоненты раскрыты для Shipment Service — центрального сервиса, который ведёт жизненный цикл заказа. Остальные сервисы устроены по тому же шаблону: проверка токена, API, сервис приложения, доменная модель, репозиторий с outbox, потребитель событий.
 
-**Отслеживание**: Ingest, Writer, Query и их хранилища. Исходник: [diagrams/c4-container-tracking.puml](diagrams/c4-container-tracking.puml).
+![C4, компоненты Shipment Service](diagrams/c4-component.png)
 
-![C4, контейнеры: отслеживание](diagrams/c4-container-tracking.png)
-
-**Уведомления**. Исходник: [diagrams/c4-container-notification.puml](diagrams/c4-container-notification.puml).
-
-![C4, контейнеры: уведомления](diagrams/c4-container-notification.png)
-
-**Карты**. Исходник: [diagrams/c4-container-tiles.puml](diagrams/c4-container-tiles.puml).
-
-![C4, контейнеры: карты](diagrams/c4-container-tiles.png)
+Исходник: [diagrams/c4-component.puml](diagrams/c4-component.puml).
 
 ### Развёртывание
 

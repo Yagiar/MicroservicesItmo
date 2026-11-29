@@ -1,61 +1,99 @@
 @startuml c4-container
 !include <C4/C4_Container>
 
-title C4, уровень 2: контейнеры, обзор
-
-' Обзорная схема: только контейнеры и направления вызовов.
-' Хранилища, топики и детали раскрыты во фрагментах c4-container-*.puml
+title C4, уровень 2: контейнеры логистической платформы
 
 Person(customer, "Клиент", "Грузоотправитель или грузополучатель")
 Person(dispatcher, "Диспетчер", "Автопарк, рейсы, тарифы")
 Person(driver, "Водитель", "Мобильное приложение")
+
 System_Ext(telematics, "Телематика", "GPS-трекеры")
-System_Ext(external, "Внешние системы", "Identity Provider, провайдеры связи")
+System_Ext(idp, "Identity Provider", "Токены, ключи JWKS, контакты клиентов")
+System_Ext(comms, "Провайдеры связи", "SMS, e-mail, push")
 
 System_Boundary(platform, "Логистическая платформа") {
-  Container(public_gw, "Public Gateway", "Kong без БД", "API клиентов и диспетчеров")
-  Container(ingest_gw, "Ingest Gateway", "Kong без БД", "Только телеметрия")
+  Container(public_gw, "Public Gateway", "Kong без БД", "API клиентов и диспетчеров, кэш тайлов")
+  Container(ingest_gw, "Ingest Gateway", "Kong без БД", "Только приём телеметрии")
 
-  Container(shipment_svc, "Shipment", "REST", "Заказы и грузы")
-  Container(pricing_svc, "Pricing", "REST", "Стоимость, тарифы")
-  Container(route_api, "Route API", "REST", "Оценка, просмотр, перепланирование")
+  Container(shipment_svc, "Shipment Service", "REST API", "Заказы, грузы, жизненный цикл")
+  ContainerDb(shipment_db, "Shipment DB", "PostgreSQL", "Shipment, Cargo, outbox")
+
+  Container(pricing_svc, "Pricing Service", "REST API", "Котировки, тарифы")
+  ContainerDb(pricing_db, "Pricing DB", "PostgreSQL", "Tariff, Quote")
+  ContainerDb(pricing_cache, "Pricing Cache", "Redis", "Оценки расстояния, котировки")
+
+  Container(route_api, "Route API", "REST API", "Оценка расстояния, маршруты, replan")
   Container(route_planner, "Route Planner", "воркер Kafka", "Построение маршрута, назначение рейса")
-  Container(fleet_svc, "Fleet", "REST", "Транспорт, водители, бронь")
-  Container(map_svc, "Tile Service", "REST", "Тайлы, геокодинг, расстояния")
-  Container(tracking_svc, "Tracking", "Ingest, Writer, Query", "Телеметрия и вехи")
-  Container(notification_svc, "Notification", "воркер Kafka, REST", "Уведомления")
+  ContainerDb(route_db, "Route DB", "PostgreSQL + PostGIS", "Route, проекция доступности, outbox")
 
-  ContainerQueue(kafka, "Kafka", "Apache Kafka", "Доменные события")
+  Container(fleet_svc, "Fleet Service", "REST API", "Транспорт, водители, бронь")
+  ContainerDb(fleet_db, "Fleet DB", "PostgreSQL", "Vehicle, Driver, Reservation, outbox")
+
+  Container(tile_svc, "Tile Service", "REST API", "Тайлы, геокодинг, путь, матрица")
+  ContainerDb(tile_data, "Map Data", "MBTiles, OSRM, PostGIS", "Данные OSM, только чтение")
+
+  Container(tracking_ingest, "Tracking Ingest", "REST API", "Приём телеметрии в Kafka")
+  Container(tracking_writer, "Tracking Writer", "воркер Kafka", "Сохраняет события, выделяет вехи")
+  Container(tracking_query, "Tracking Query", "REST API", "Позиция и история")
+  ContainerDb(tracking_db, "Tracking Store", "Cassandra", "TrackingEvent, TTL 90 дней")
+  ContainerDb(tracking_cache, "Latest Positions", "Redis", "Последняя позиция ТС")
+
+  Container(notification_svc, "Notification Service", "воркер Kafka, REST API", "Уведомления")
+  ContainerDb(notification_db, "Notification DB", "PostgreSQL", "Notification, шаблоны, настройки")
+
+  ContainerQueue(kafka, "Kafka", "Apache Kafka", "Доменные события и поток телеметрии")
 }
 
+' Входящий трафик
 Rel(customer, public_gw, "HTTPS")
 Rel(dispatcher, public_gw, "HTTPS")
-Rel(driver, ingest_gw, "HTTPS")
-Rel(telematics, ingest_gw, "HTTPS")
+Rel(driver, ingest_gw, "Позиция, вехи", "HTTPS")
+Rel(telematics, ingest_gw, "Позиция", "HTTPS")
 
 Rel(public_gw, shipment_svc, "REST")
 Rel(public_gw, pricing_svc, "REST")
 Rel(public_gw, route_api, "REST")
 Rel(public_gw, fleet_svc, "REST")
-Rel(public_gw, map_svc, "Тайлы, геокодинг")
-Rel(public_gw, tracking_svc, "Позиция")
+Rel(public_gw, tile_svc, "Тайлы, геокодинг")
+Rel(public_gw, tracking_query, "REST")
 Rel(public_gw, notification_svc, "REST")
-Rel(ingest_gw, tracking_svc, "Телеметрия")
+Rel(ingest_gw, tracking_ingest, "REST")
 
-Rel(shipment_svc, pricing_svc, "Котировка")
-Rel(pricing_svc, route_api, "Расстояние")
-Rel(route_api, map_svc, "Матрица")
-Rel(route_planner, map_svc, "Путь")
-Rel(route_planner, fleet_svc, "Бронь")
-Rel(notification_svc, fleet_svc, "Контакт")
-Rel(notification_svc, external, "HTTPS")
+' Синхронные вызовы между сервисами
+Rel(shipment_svc, pricing_svc, "Котировка", "REST")
+Rel(pricing_svc, route_api, "Расстояние при промахе кэша", "REST")
+Rel(route_api, tile_svc, "Матрица", "REST")
+Rel(route_planner, tile_svc, "Путь, геокодинг", "REST")
+Rel(route_planner, fleet_svc, "Бронь", "REST")
+Rel(notification_svc, fleet_svc, "Контакт водителя", "REST")
+Rel(notification_svc, idp, "Контакт клиента", "HTTPS")
+Rel(notification_svc, comms, "Сообщения", "HTTPS")
 
-Rel(shipment_svc, kafka, "события")
-Rel(route_api, kafka, "запросы на перепланирование")
-Rel(route_planner, kafka, "события")
-Rel(fleet_svc, kafka, "события")
-Rel(tracking_svc, kafka, "события")
-Rel(kafka, notification_svc, "события")
+' Хранилища
+Rel(shipment_svc, shipment_db, "SQL")
+Rel(pricing_svc, pricing_db, "SQL")
+Rel(pricing_svc, pricing_cache, "RESP")
+Rel(route_api, route_db, "SQL")
+Rel(route_planner, route_db, "SQL")
+Rel(fleet_svc, fleet_db, "SQL")
+Rel(tile_svc, tile_data, "Читает")
+Rel(tracking_writer, tracking_db, "CQL")
+Rel(tracking_writer, tracking_cache, "RESP")
+Rel(tracking_query, tracking_db, "CQL")
+Rel(tracking_query, tracking_cache, "RESP")
+Rel(notification_svc, notification_db, "SQL")
+
+' События
+Rel(shipment_svc, kafka, "shipment.events")
+Rel(route_api, kafka, "route.planning-requests")
+Rel(route_planner, kafka, "route.events")
+Rel(fleet_svc, kafka, "fleet.events")
+Rel(tracking_ingest, kafka, "tracking.positions")
+Rel(tracking_writer, kafka, "tracking.milestones")
+Rel(kafka, shipment_svc, "route.events, tracking.milestones")
+Rel(kafka, route_planner, "shipment.events, fleet.events, route.planning-requests")
+Rel(kafka, tracking_writer, "tracking.positions, route.events")
+Rel(kafka, notification_svc, "shipment.events, route.events, tracking.milestones")
 
 SHOW_LEGEND()
 @enduml
