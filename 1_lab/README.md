@@ -70,22 +70,22 @@ Map Tiles — типовой поддомен: тайлы, геокодинг и
 
 Исходник: [diagrams/context-map.puml](diagrams/context-map.puml).
 
-| Upstream | Downstream | Паттерн | Механизм | Назначение |
+| Upstream | Downstream | Отношение | Механизм | Назначение |
 |---|---|---|---|---|
-| Pricing | Shipment | Customer/Supplier | REST | проверка котировки (цену фиксирует Shipment) |
-| Route | Pricing | Customer/Supplier | REST | оценка расстояния и времени |
-| Map Tiles | Route | Open Host Service / Conformist | REST | путь и матрица расстояний |
-| Fleet | Route | Customer/Supplier | REST | бронирование транспорта и водителя |
-| Fleet | Route | Published Language | Kafka | статусы транспорта и водителей |
-| Fleet | Notification | Customer/Supplier | REST | контакт водителя |
+| Pricing | Shipment | U[S] → D[C], Customer/Supplier | REST | проверка котировки (цену фиксирует Shipment) |
+| Route | Pricing | U[S] → D[C], Customer/Supplier | REST | оценка расстояния и времени |
+| Map Tiles | Route | U[OHS] → D[CF], Open Host Service / Conformist | REST | путь и матрица расстояний |
+| Fleet | Route | U[S] → D[C], Customer/Supplier | REST | бронирование транспорта и водителя |
+| Fleet | Route | U[PL] → D[CF], Published Language / Conformist | Kafka | статусы транспорта и водителей |
+| Fleet | Notification | U[S] → D[C], Customer/Supplier | REST | контакт водителя |
 | Shipment ↔ Route | взаимно | Partnership | Kafka | сага назначения рейса, в обе стороны |
-| Route | Tracking | Published Language | Kafka | привязка транспорта к заказу |
-| Tracking | Shipment | Published Language | Kafka | вехи доставки |
-| Shipment, Route, Tracking | Notification | Conformist | Kafka | поводы для уведомлений |
-| Телематика | Tracking | ACL | HTTPS | нормализация форматов GPS |
-| Провайдеры связи, Identity Provider | Notification | ACL | HTTPS | отправка сообщений, контакт клиента |
+| Route | Tracking | U[PL] → D[CF], Published Language / Conformist | Kafka | привязка транспорта к заказу |
+| Tracking | Shipment | U[PL] → D[CF], Published Language / Conformist | Kafka | вехи доставки |
+| Shipment, Route, Tracking | Notification | U[PL] → D[CF], Published Language / Conformist | Kafka | поводы для уведомлений |
+| Телематика | Tracking | U → D[ACL] | HTTPS | нормализация форматов GPS |
+| Провайдеры связи, Identity Provider | Notification | U → D[ACL] | HTTPS | отправка сообщений и статус доставки, контакт клиента |
 
-Направление в таблице от upstream к downstream; у Partnership направления нет (Shipment ↔ Route). На диаграмме синхронная стрелка идёт от вызывающего (downstream) к вызываемому (upstream), а событийная — от издателя (upstream) к подписчику (downstream).
+В таблице и на диаграмме направление одно: от upstream к downstream, то есть от того, чья модель и данные, к тому, кто их использует. При синхронном вызове инициатор запроса — downstream (например, Shipment вызывает Pricing, но upstream здесь Pricing). У Partnership направления нет. Обозначения: U/D — upstream/downstream, S/C — Supplier/Customer, OHS — Open Host Service, PL — Published Language, CF — Conformist, ACL — Anticorruption Layer.
 
 - **Partnership между Shipment и Route** — единственное отношение, где две команды (Orders и Routing) согласуют изменения: сага назначения рейса требует согласованных событий в обе стороны. Независимость релизов сохраняется, пока контракт событий совместим: схемы событий хранятся в Schema Registry, а CI проверяет обратную совместимость (раздел 12). Совместная работа нужна только при изменении контракта.
 - **Notification — Conformist, а не ACL.** Notification берёт из событий только идентификаторы, статус и время и не строит на них собственную модель. Это generic-поддомен, поэтому отдельный слой трансляции для трёх upstream не окупается. От поломки защищает та же проверка совместимости схем. ACL используется только на границе с внешними системами, чьи форматы платформа не контролирует.
@@ -111,11 +111,11 @@ Map Tiles — типовой поддомен: тайлы, геокодинг и
 
 | Команда | Сервисы и развёртывания | Дополнительно | Почему так |
 |---|---|---|---|
-| Orders | Shipment Service | — | центральный core-сервис: жизненный цикл заказа и сага назначения, нужна отдельная команда |
+| Orders | Shipment Service | веб-кабинет (SPA) | центральный core-сервис: жизненный цикл заказа и сага назначения, нужна отдельная команда |
 | Pricing & Comms | Pricing Service, Notification Service | — | у обоих сервисов низкая нагрузка (300 и 50 RPS) и нет собственных алгоритмов: Pricing — правила тарифа поверх оценки от Route, Notification — шаблоны и адаптеры провайдеров; сервисы не вызывают друг друга и выпускаются отдельно, поэтому совмещение не создаёт общего релиза |
 | Routing | Route Service (Route API и Route Planner), Tile Service | — | Tile Service нужен прежде всего Route; сервис собран из готовых компонентов (OSM, GraphHopper) и почти не требует разработки |
-| Fleet | Fleet Service | — | учёт ресурсов и бронирование со своими правилами (права, смены, документы ТС); при росте из него выделяется Driver Service (раздел 8) |
-| Tracking | Tracking Service (Ingest, Writer, Query) | Public и Ingest Gateway, Kafka, стек мониторинга | самый нагруженный сервис и основной потребитель Kafka; отдельной платформенной команды в варианте нет |
+| Fleet | Fleet Service | мобильное приложение водителя | учёт ресурсов и бронирование со своими правилами (права, смены, документы ТС); при росте из него выделяется Driver Service (раздел 8) |
+| Tracking | Tracking Service (Ingest, Writer, Query) | Public и Ingest Gateway, Kafka, Schema Registry, стек мониторинга | самый нагруженный сервис и основной потребитель Kafka; отдельной платформенной команды в варианте нет |
 
 Каждый сервис ведёт ровно одна команда, а у каждой команды есть свой основной сервис. Инфраструктура лежит на команде Tracking, и это риск её перегрузки. Как его снижать, описано в разделе 12: управляемые Kafka и шлюзы, общие шаблоны развёртывания. Дашборды и алерты своего сервиса ведёт каждая команда сама (раздел 11).
 

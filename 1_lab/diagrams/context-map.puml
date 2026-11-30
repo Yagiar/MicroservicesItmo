@@ -1,8 +1,16 @@
 @startuml context-map
+' Context Map — логистическая платформа, вариант 2226
+' Обозначения отношений (DDD):
+'   U / D  — upstream / downstream; стрелка всегда от upstream к downstream
+'   S / C  — Supplier / Customer (Customer/Supplier)
+'   OHS    — Open Host Service, PL — Published Language
+'   CF     — Conformist, ACL — Anticorruption Layer
+'   Partnership — контексты развиваются согласованно, U/D нет
+' Сплошная линия — синхронный вызов (REST/HTTPS), пунктир — события Kafka
 
 title Context Map — логистическая платформа (вариант 2226)
 
-left to right direction
+top to bottom direction
 skinparam shadowing false
 skinparam rectangle {
   BackgroundColor<<core>> #FFE8CC
@@ -29,35 +37,43 @@ rectangle "Телематика\nGPS-трекеры" as telematics <<external>>
 rectangle "Провайдеры связи\nSMS, e-mail, push" as comms <<external>>
 rectangle "Identity Provider\nпрофили клиентов" as idp <<external>>
 
-' Синхронные вызовы
-shipment --> pricing : Customer/Supplier\nпроверка котировки\nREST
-pricing --> route : Customer/Supplier\nоценка расстояния и времени\nREST
-route --> fleet : Customer/Supplier\nбронирование ТС и водителя\nREST
-route --> tiles : Open Host Service / Conformist\nпуть и матрица расстояний\nREST
-notification --> fleet : Customer/Supplier\nконтакт водителя\nREST
+' Синхронные отношения (REST): стрелка от upstream к downstream, вызывает downstream
+pricing --> shipment : <b>U[S] → D[C]</b>\nпроверка котировки\nREST
+route --> pricing : <b>U[S] → D[C]</b>\nоценка расстояния и времени\nREST
+fleet --> route : <b>U[S] → D[C]</b>\nбронирование ТС и водителя\nREST
+tiles --> route : <b>U[OHS] → D[CF]</b>\nпуть и матрица расстояний\nREST
+fleet --> notification : <b>U[S] → D[C]</b>\nконтакт водителя\nREST
 
-' События
-shipment ..> route : Partnership\nShipmentConfirmed, ShipmentCancelled,\nShipmentStatusChanged\nKafka
-route ..> shipment : Partnership\nRouteAssigned, RouteAssignmentFailed\nKafka
-fleet ..> route : Published Language\nизменение статуса ТС и водителя\nKafka
-route ..> tracking : Published Language\nпривязка ТС к заказу\nKafka
-tracking ..> shipment : Published Language\nвехи доставки\nKafka
-shipment ..> notification : Conformist\nстатусы заказа\nKafka
-route ..> notification : Conformist\nназначение рейса\nKafka
-tracking ..> notification : Conformist\nвехи доставки\nKafka
+' События Kafka: стрелка от издателя (upstream) к подписчику (downstream)
+shipment ..> route : <b>Partnership</b>\nShipmentConfirmed, ShipmentCancelled,\nShipmentStatusChanged\nKafka
+route ..> shipment : <b>Partnership</b>\nRouteAssigned, RouteAssignmentFailed\nKafka
+fleet ..> route : <b>U[PL] → D[CF]</b>\nизменение статуса ТС и водителя\nKafka
+route ..> tracking : <b>U[PL] → D[CF]</b>\nпривязка ТС к заказу\nKafka
+tracking ..> shipment : <b>U[PL] → D[CF]</b>\nвехи доставки\nKafka
+shipment ..> notification : <b>U[PL] → D[CF]</b>\nстатусы заказа\nKafka
+route ..> notification : <b>U[PL] → D[CF]</b>\nназначение рейса\nKafka
+tracking ..> notification : <b>U[PL] → D[CF]</b>\nвехи доставки\nKafka
 
-' Внешние системы
-telematics --> tracking : ACL\nнормализация форматов GPS\nHTTPS
-notification --> comms : ACL\nотправка сообщений\nHTTPS
-notification --> idp : ACL\nконтакт клиента\nHTTPS
+' Внешние системы — upstream, платформа защищается ACL
+telematics --> tracking : <b>U → D[ACL]</b>\nнормализация форматов GPS\nHTTPS
+comms --> notification : <b>U → D[ACL]</b>\nотправка сообщений,\nстатус доставки\nHTTPS
+idp --> notification : <b>U → D[ACL]</b>\nконтакт клиента\nHTTPS
 
 legend right
-  Сплошная стрелка: синхронный вызов, от вызывающего (downstream) к вызываемому (upstream)
-  Пунктирная стрелка: событие Kafka, от издателя (upstream) к подписчику (downstream)
-  Partnership: команды согласуют контракт событий, upstream/downstream нет
-  Стереотип: тип поддомена (core, supporting, generic) или внешняя система
-  Пунктирная рамка: граница платформы. Map Tiles — внутренний generic-контекст,
-  тайлы клиенты получают через Public Gateway, внешнего картографического провайдера нет
+  | <b>Линия</b> | <b>Взаимодействие</b> |
+  | сплошная | синхронно (REST / HTTPS) |
+  | пунктир | асинхронно (события Kafka) |
+  ----
+  Стрелка — от upstream к downstream (направление модели и данных).
+  При синхронном вызове инициатор запроса — downstream.
+  Partnership — команды согласуют контракт событий, U/D нет.
+  ----
+  U/D — upstream/downstream, S/C — Supplier/Customer
+  OHS — Open Host Service, PL — Published Language
+  CF — Conformist, ACL — Anticorruption Layer
+  ----
+  Стереотип: тип поддомена (core, supporting, generic) или внешняя система.
+  Пунктирная рамка — граница платформы; Map Tiles — внутренний generic-контекст.
 endlegend
 
 @enduml

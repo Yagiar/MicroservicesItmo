@@ -7,7 +7,12 @@ skinparam ranksep 110
 LAYOUT_LEFT_RIGHT()
 title C4, развёртывание: три независимых ЦОДа (ЦОД A раскрыт, сервисы в B и C развёрнуты так же)
 
-Person(users, "Пользователи", "Клиенты, диспетчеры, водители")
+Deployment_Node(browser, "Браузер клиента или диспетчера", "Chrome, Firefox, Safari") {
+  Container(web_app_i, "Веб-кабинет", "TypeScript, React (SPA)", "Статику раздаёт Public Gateway")
+}
+Deployment_Node(phone, "Смартфон водителя", "Android, iOS") {
+  Container(mobile_app_i, "Мобильное приложение водителя", "Kotlin (Android), Swift (iOS)", "Буфер отметок на устройстве")
+}
 System_Ext(telematics, "Телематика", "GPS-трекеры")
 Deployment_Node(gslb, "GSLB", "DNS-балансировщик", "Отдаёт адреса шлюзов только доступных ЦОДов")
 
@@ -32,6 +37,7 @@ Deployment_Node(dc_a, "ЦОД A", "площадка 1, своё питание �
       Container(query_a, "Tracking Query", "Java 21, Spring Boot", "HPA по RPS")
       Container(notification_a, "Notification", "Java 21, Spring Boot, Spring Kafka", "HPA по отставанию Kafka")
     }
+    Container(schema_registry_a, "Schema Registry", "Confluent Schema Registry", "Avro-схемы событий; хранит их в Kafka")
     Deployment_Node(mon_a, "Мониторинг", "Prometheus, Alertmanager, Grafana", "Инфраструктура: метрики ЦОДа для HPA, алерты, дашборды")
   }
   Deployment_Node(pg_node_a, "PostgreSQL, лидеры", "Patroni; для примера все лидеры в ЦОД A, на практике разнесены по ЦОДам") {
@@ -56,7 +62,7 @@ Deployment_Node(dc_a, "ЦОД A", "площадка 1, своё питание �
 }
 
 Deployment_Node(dc_b, "ЦОД B", "площадка 2, своё питание и каналы") {
-  Deployment_Node(k8s_b, "Kubernetes B", "те же шлюзы, сервисы, Tile API с томом карты и мониторинг, что в ЦОД A")
+  Deployment_Node(k8s_b, "Kubernetes B", "те же шлюзы, сервисы, Tile API с томом карты, Schema Registry и мониторинг, что в ЦОД A")
   Deployment_Node(pg_node_b, "PostgreSQL, реплики", "Patroni, синхронные реплики, кандидаты в лидеры") {
     ContainerDb(shipment_db_b, "Shipment DB", "PostgreSQL", "Реплика")
     ContainerDb(pricing_db_b, "Pricing DB", "PostgreSQL", "Реплика")
@@ -79,7 +85,7 @@ Deployment_Node(dc_b, "ЦОД B", "площадка 2, своё питание �
 }
 
 Deployment_Node(dc_c, "ЦОД C", "площадка 3, своё питание и каналы") {
-  Deployment_Node(k8s_c, "Kubernetes C", "те же шлюзы, сервисы, Tile API с томом карты и мониторинг, что в ЦОД A")
+  Deployment_Node(k8s_c, "Kubernetes C", "те же шлюзы, сервисы, Tile API с томом карты, Schema Registry и мониторинг, что в ЦОД A")
   Deployment_Node(pg_node_c, "PostgreSQL, реплики", "Patroni, синхронные реплики, кандидаты в лидеры") {
     ContainerDb(shipment_db_c, "Shipment DB", "PostgreSQL", "Реплика")
     ContainerDb(pricing_db_c, "Pricing DB", "PostgreSQL", "Реплика")
@@ -106,12 +112,15 @@ Deployment_Node(region2, "Другой регион", "объектное хра
 }
 
 ' Вход: GSLB только отдаёт адрес, запросы идут напрямую в шлюзы выбранного ЦОДа
-Rel(users, gslb, "Узнаёт адрес доступного ЦОДа", "DNS")
+Rel(web_app_i, gslb, "Узнаёт адрес доступного ЦОДа", "DNS")
+Rel(mobile_app_i, gslb, "Узнаёт адрес доступного ЦОДа", "DNS")
 Rel(telematics, gslb, "Узнаёт адрес доступного ЦОДа", "DNS")
-Rel(users, public_gw_a, "Запросы к API", "HTTPS")
+Rel(web_app_i, public_gw_a, "Запросы к API", "HTTPS")
+Rel(mobile_app_i, public_gw_a, "Рейсы, статус, уведомления", "HTTPS")
+Rel(mobile_app_i, ingest_gw_a, "Геопозиция и вехи", "HTTPS")
 Rel(telematics, ingest_gw_a, "Телеметрия", "HTTPS")
-Rel(users, k8s_b, "Запросы к API, если GSLB выбрал ЦОД B", "HTTPS")
-Rel(users, k8s_c, "Запросы к API, если GSLB выбрал ЦОД C", "HTTPS")
+Rel(web_app_i, k8s_b, "Запросы к API, если GSLB выбрал ЦОД B", "HTTPS")
+Rel(web_app_i, k8s_c, "Запросы к API, если GSLB выбрал ЦОД C", "HTTPS")
 
 ' Шлюзы → сервисы ЦОД A
 Rel(public_gw_a, shipment_a, "Заказы", "REST")
@@ -139,6 +148,8 @@ Rel(writer_a, latest_a, "Пишет позиции", "RESP")
 Rel(query_a, tracking_db_a, "Читает историю", "CQL")
 Rel(query_a, latest_a, "Читает позиции", "RESP")
 Rel(apps_ns_a, kafka_a, "Публикуют и читают события", "Kafka")
+Rel(apps_ns_a, schema_registry_a, "Берут Avro-схемы событий", "HTTPS")
+Rel(schema_registry_a, kafka_a, "Хранит схемы в топике _schemas", "Kafka")
 Rel(k8s_b, pg_node_a, "Сервисы ЦОД B пишут в лидеры (+1–3 мс)", "JDBC")
 Rel(k8s_c, pg_node_a, "Сервисы ЦОД C пишут в лидеры (+1–3 мс)", "JDBC")
 

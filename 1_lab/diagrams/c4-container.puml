@@ -7,9 +7,9 @@ skinparam ranksep 150
 LAYOUT_LEFT_RIGHT()
 title C4, уровень 2: контейнеры логистической платформы (7 сервисов)
 
-Person(customer, "Клиент", "Веб-кабинет")
-Person(dispatcher, "Диспетчер", "Веб-кабинет: автопарк, рейсы, тарифы")
-Person(driver, "Водитель", "Мобильное приложение")
+Person(customer, "Клиент", "Грузоотправитель или грузополучатель")
+Person(dispatcher, "Диспетчер", "Автопарк, рейсы, тарифы")
+Person(driver, "Водитель", "Выполняет рейсы")
 
 System_Ext(telematics, "Телематика", "GPS-трекеры")
 System_Ext(idp, "Identity Provider", "Токены, ключи JWKS, контакты клиентов")
@@ -17,7 +17,10 @@ System_Ext(comms, "Провайдеры связи", "SMS, e-mail, push")
 System_Ext(osm, "OpenStreetMap", "Выгрузка карты региона, раз в неделю")
 
 System_Boundary(platform, "Логистическая платформа") {
-  Container(public_gw, "Public Gateway", "Kong Ingress Controller", "Маршрутизация и лимиты для клиентов, диспетчеров, водителей и webhook; кэш тайлов")
+  Container(web_app, "Веб-кабинет", "TypeScript, React (SPA)", "Интерфейс клиента и диспетчера: котировки, заказы, отслеживание на карте, автопарк, тарифы")
+  Container(mobile_app, "Мобильное приложение водителя", "Kotlin (Android), Swift (iOS)", "Рейсы, статус смены, уведомления, карта; отправка геопозиции и вех с буфером на устройстве")
+
+  Container(public_gw, "Public Gateway", "Kong Ingress Controller", "Маршрутизация и лимиты для приложений и webhook; раздаёт статику веб-кабинета, кэширует тайлы")
   Container(ingest_gw, "Ingest Gateway", "Kong Ingress Controller", "Только приём телеметрии")
 
   Boundary(shipment_b, "Shipment Service", "микросервис") {
@@ -62,13 +65,18 @@ System_Boundary(platform, "Логистическая платформа") {
   }
 
   ContainerQueue(kafka, "Kafka", "Apache Kafka", "Доменные события и поток телеметрии")
+  Container(schema_registry, "Schema Registry", "Confluent Schema Registry", "Avro-схемы событий, проверка совместимости BACKWARD")
 }
 
 ' Входящий трафик
-Rel(customer, public_gw, "Котировки, заказы, отслеживание", "HTTPS")
-Rel(dispatcher, public_gw, "Автопарк, рейсы, тарифы", "HTTPS")
-Rel(driver, public_gw, "Рейсы, статус, уведомления, карта", "HTTPS")
-Rel(driver, ingest_gw, "Позиция, вехи", "HTTPS")
+Rel(customer, web_app, "Рассчитывает стоимость, создаёт и отслеживает заказы", "HTTPS")
+Rel(dispatcher, web_app, "Управляет автопарком, рейсами и тарифами", "HTTPS")
+Rel(driver, mobile_app, "Смотрит рейсы, меняет статус, отмечает вехи")
+Rel(web_app, idp, "Вход, получение токена", "OIDC Code + PKCE, HTTPS")
+Rel(mobile_app, idp, "Вход, получение токена", "OIDC Code + PKCE, HTTPS")
+Rel(web_app, public_gw, "Вызовы API с access JWT", "REST, HTTPS")
+Rel(mobile_app, public_gw, "Рейсы, статус, уведомления, карта", "REST, HTTPS")
+Rel(mobile_app, ingest_gw, "Пакеты геопозиции и вех", "REST, HTTPS")
 Rel(telematics, ingest_gw, "Позиция", "HTTPS")
 Rel(comms, public_gw, "Статус доставки (webhook)", "HTTPS")
 
@@ -118,6 +126,13 @@ Rel(kafka, shipment_svc, "Доставляет итоги назначения �
 Rel(kafka, route_planner, "Доставляет события заказов, автопарка, replan", "Kafka")
 Rel(kafka, tracking_writer, "Доставляет отметки и назначения", "Kafka")
 Rel(kafka, notification_svc, "Доставляет поводы для уведомлений", "Kafka")
+Rel(schema_registry, kafka, "Хранит схемы в служебном топике _schemas", "Kafka")
+
+note right of schema_registry
+  Продюсеры и потребители событий берут Avro-схемы
+  из Schema Registry (HTTPS, кэш в сервисе);
+  одинаковые связи всех сервисов с ним опущены
+end note
 
 note right of idp
   Все API-контейнеры проверяют JWT сами

@@ -21,7 +21,7 @@ Rel(dispatcher, platform, "Управляет автопарком, рейсам
 Rel(driver, platform, "Смотрит рейсы и уведомления, меняет статус, передаёт геопозицию и вехи", "HTTPS")
 Rel(telematics, platform, "Передаёт геопозицию транспорта", "HTTPS")
 
-Rel(platform, idp, "Получает ключи проверки токенов и контакты клиентов", "HTTPS")
+Rel(platform, idp, "Вход пользователей, ключи проверки токенов, контакты клиентов", "OIDC, HTTPS")
 Rel(platform, comms, "Отправляет сообщения", "HTTPS")
 Rel(comms, platform, "Сообщает статус доставки (webhook)", "HTTPS")
 Rel(platform, osm, "Загружает выгрузку карты раз в неделю", "HTTPS")
