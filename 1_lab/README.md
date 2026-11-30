@@ -11,7 +11,7 @@
 | ADR-001 | [ADR-001-decomposition.md](ADR-001-decomposition.md) |
 | Схема C4 | контекст: [diagrams/c4-context.puml](diagrams/c4-context.puml); контейнеры: [diagrams/c4-container.puml](diagrams/c4-container.puml); компоненты по контейнерам: [shipment](diagrams/c4-component-shipment.puml), [pricing](diagrams/c4-component-pricing.puml), [route-api](diagrams/c4-component-route-api.puml), [route-planner](diagrams/c4-component-route-planner.puml), [fleet](diagrams/c4-component-fleet.puml), [tracking-ingest](diagrams/c4-component-tracking-ingest.puml), [tracking-writer](diagrams/c4-component-tracking-writer.puml), [tracking-query](diagrams/c4-component-tracking-query.puml), [notification](diagrams/c4-component-notification.puml), [tiles](diagrams/c4-component-tiles.puml); развёртывание: [diagrams/c4-deployment.puml](diagrams/c4-deployment.puml) |
 
-Сборка картинок: `plantuml -charset UTF-8 -tpng diagrams/*.puml`. Контейнерная схема и схема развёртывания шире 4096 px, поэтому нужен `PLANTUML_LIMIT_SIZE=16384`.
+Сборка картинок: `plantuml -charset UTF-8 -tpng diagrams/*.puml`. Контейнерная схема и схема развёртывания шире 4096 px, поэтому нужен `PLANTUML_LIMIT_SIZE=16384`; они раскладываются встроенным в PlantUML движком ELK (`!pragma layout elk`), чтобы подписи связей не наезжали на рамки.
 
 ## 1. Исходные данные и допущения
 

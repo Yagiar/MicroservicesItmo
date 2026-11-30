@@ -1,6 +1,9 @@
 @startuml c4-container
 !include <C4/C4_Container>
+skinparam nodesep 80
+skinparam ranksep 150
 
+!pragma layout elk
 LAYOUT_LEFT_RIGHT()
 title C4, уровень 2: контейнеры логистической платформы (7 сервисов)
 

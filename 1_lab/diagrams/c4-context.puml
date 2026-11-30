@@ -1,5 +1,7 @@
 @startuml c4-context
 !include <C4/C4_Context>
+skinparam nodesep 80
+skinparam ranksep 110
 
 title C4, уровень 1: системный контекст логистической платформы
 

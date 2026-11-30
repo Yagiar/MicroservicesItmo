@@ -1,5 +1,7 @@
 @startuml c4-component-tracking-ingest
 !include <C4/C4_Component>
+skinparam nodesep 80
+skinparam ranksep 150
 
 title C4, уровень 3: компоненты контейнера Tracking Ingest (Tracking Service)
 
@@ -14,7 +16,7 @@ Container_Boundary(ingest, "Tracking Ingest") {
 }
 
 Rel(ingest_gw, auth, "POST /tracking/events", "REST")
-Rel(auth, events_api, "Передаёт проверенный запрос")
+Rel(auth, events_api, "Передаёт запрос")
 Rel(events_api, normalizer, "Отметки пакета")
 Rel(normalizer, producer, "PositionReported")
 Rel(producer, kafka, "Публикует tracking.positions", "Kafka")

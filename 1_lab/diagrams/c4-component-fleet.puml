@@ -1,5 +1,7 @@
 @startuml c4-component-fleet
 !include <C4/C4_Component>
+skinparam nodesep 80
+skinparam ranksep 150
 
 title C4, уровень 3: компоненты контейнера Fleet API (Fleet Service)
 
@@ -39,6 +41,10 @@ Rel(res_svc, fleet_db, "Схема reservation", "JDBC")
 Rel(availability, fleet_db, "Читает из реплики", "JDBC")
 Rel(relay, fleet_db, "Читает outbox", "JDBC")
 Rel(relay, kafka, "Публикует fleet.events", "Kafka")
+
+' Раскладка: Kafka в нижнем ряду рядом с БД
+Lay_R(fleet_db, kafka)
+Lay_R(availability, relay)
 
 SHOW_LEGEND()
 @enduml

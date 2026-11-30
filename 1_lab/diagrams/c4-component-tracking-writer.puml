@@ -1,6 +1,9 @@
 @startuml c4-component-tracking-writer
 !include <C4/C4_Component>
+skinparam nodesep 140
+skinparam ranksep 150
 
+LAYOUT_LEFT_RIGHT()
 title C4, уровень 3: компоненты контейнера Tracking Writer (Tracking Service)
 
 ContainerQueue(kafka, "Kafka", "Apache Kafka", "tracking.positions, route.events, tracking.milestones")
@@ -27,6 +30,11 @@ Rel(assign_consumer, tracking_db, "Пишет проекцию", "CQL")
 Rel(store_writer, tracking_db, "Пишет TrackingEvent", "CQL")
 Rel(latest_updater, tracking_cache, "Пишет последнюю позицию", "RESP")
 Rel(milestone_producer, kafka, "Публикует tracking.milestones", "Kafka")
+
+' Раскладка: хранилища отдельным столбцом справа от рамки
+Lay_R(milestone_producer, tracking_db)
+Lay_R(milestone_producer, tracking_cache)
+Lay_D(tracking_db, tracking_cache)
 
 SHOW_LEGEND()
 @enduml

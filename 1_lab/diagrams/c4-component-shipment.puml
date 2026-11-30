@@ -1,5 +1,7 @@
 @startuml c4-component-shipment
 !include <C4/C4_Component>
+skinparam nodesep 80
+skinparam ranksep 150
 
 title C4, уровень 3: компоненты контейнера Shipment API (Shipment Service)
 
@@ -33,6 +35,10 @@ Rel(repo, shipment_db, "Читает и пишет заказы и outbox", "JDB
 Rel(relay, shipment_db, "Читает outbox", "JDBC")
 Rel(relay, kafka, "Публикует shipment.events", "Kafka")
 Rel(kafka, consumer, "Доставляет route.events, tracking.milestones", "Kafka")
+
+' Раскладка: Kafka слева от шлюза, чтобы стрелки к ней не пересекали подписи шлюза
+Lay_R(kafka, public_gw)
+Lay_R(consumer, auth)
 
 SHOW_LEGEND()
 @enduml

@@ -1,6 +1,9 @@
 @startuml c4-component-tiles
 !include <C4/C4_Component>
+skinparam nodesep 80
+skinparam ranksep 150
 
+LAYOUT_LEFT_RIGHT()
 title C4, уровень 3: компоненты контейнера Tile API (Tile Service)
 
 Container(public_gw, "Public Gateway", "Kong Ingress Controller", "Тайлы и геокодинг для клиентов, кэширует тайлы")

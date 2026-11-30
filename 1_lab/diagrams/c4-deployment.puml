@@ -1,6 +1,9 @@
 @startuml c4-deployment
 !include <C4/C4_Deployment>
+skinparam nodesep 80
+skinparam ranksep 110
 
+!pragma layout elk
 LAYOUT_LEFT_RIGHT()
 title C4, развёртывание: три независимых ЦОДа (ЦОД A раскрыт, сервисы в B и C развёрнуты так же)
 

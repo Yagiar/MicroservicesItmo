@@ -30,7 +30,7 @@ rectangle "Провайдеры связи\nSMS, e-mail, push" as comms <<extern
 rectangle "Identity Provider\nпрофили клиентов" as idp <<external>>
 
 ' Синхронные вызовы
-shipment --> pricing : Customer/Supplier\nпроверка и фиксация котировки\nREST
+shipment --> pricing : Customer/Supplier\nпроверка котировки\nREST
 pricing --> route : Customer/Supplier\nоценка расстояния и времени\nREST
 route --> fleet : Customer/Supplier\nбронирование ТС и водителя\nREST
 route --> tiles : Open Host Service / Conformist\nпуть и матрица расстояний\nREST

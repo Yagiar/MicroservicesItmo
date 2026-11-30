@@ -1,5 +1,7 @@
 @startuml c4-component-route-api
 !include <C4/C4_Component>
+skinparam nodesep 80
+skinparam ranksep 150
 
 title C4, уровень 3: компоненты контейнера Route API (Route Service)
 

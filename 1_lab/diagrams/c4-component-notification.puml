@@ -1,5 +1,7 @@
 @startuml c4-component-notification
 !include <C4/C4_Component>
+skinparam nodesep 80
+skinparam ranksep 150
 
 title C4, уровень 3: компоненты контейнера Notification (Notification Service)
 
@@ -41,6 +43,12 @@ Rel(dispatcher, adapters, "Отправить")
 Rel(adapters, comms, "Отправляет сообщения", "HTTPS")
 Rel(webhook, repo, "Статус доставки")
 Rel(repo, notification_db, "Читает и пишет", "JDBC")
+
+' Раскладка: Kafka в верхнем ряду рядом со шлюзом, внешние системы в нижнем ряду
+Lay_R(public_gw, kafka)
+Lay_R(auth, consumer)
+Lay_R(notification_db, fleet_svc)
+Lay_R(fleet_svc, idp)
 
 SHOW_LEGEND()
 @enduml

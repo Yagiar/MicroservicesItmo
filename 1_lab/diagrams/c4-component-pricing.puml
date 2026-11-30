@@ -1,5 +1,7 @@
 @startuml c4-component-pricing
 !include <C4/C4_Component>
+skinparam nodesep 80
+skinparam ranksep 150
 
 title C4, уровень 3: компоненты контейнера Pricing API (Pricing Service)
 
@@ -41,6 +43,12 @@ Rel(estimator, route_client, "При промахе кэша")
 Rel(route_client, route_api, "POST /routes/estimate", "REST")
 Rel(cache_client, pricing_cache, "Читает и пишет кэш", "RESP")
 Rel(repo, pricing_db, "Читает и пишет тарифы и котировки", "JDBC")
+
+' Раскладка: все хранилища и Route API в нижнем ряду под рамкой
+Lay_R(repo, route_client)
+Lay_R(route_client, cache_client)
+Lay_R(pricing_db, route_api)
+Lay_R(route_api, pricing_cache)
 
 SHOW_LEGEND()
 @enduml
