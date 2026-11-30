@@ -1,0 +1,36 @@
+@startuml c4-component-route-api
+!include <C4/C4_Component>
+
+title C4, уровень 3: компоненты контейнера Route API (Route Service)
+
+Container(public_gw, "Public Gateway", "Kong Ingress Controller", "Запросы диспетчеров, клиентов, водителей")
+Container(pricing_svc, "Pricing API", "Java 21, Spring Boot", "Запрашивает оценку расстояния")
+Container(tile_svc, "Tile API", "Java 21, Spring Boot, GraphHopper", "Матрица расстояний")
+ContainerDb(route_db, "Route DB", "PostgreSQL + PostGIS", "Route, PlanningRequest, outbox; общая с Route Planner")
+ContainerQueue(kafka, "Kafka", "Apache Kafka", "route.planning-requests")
+
+Container_Boundary(route_api, "Route API") {
+  Component(auth, "Auth Filter", "Spring Security, OAuth2 Resource Server", "Проверяет JWT по кэшу JWKS Identity Provider и права: водитель видит только свои рейсы")
+  Component(api, "Route Controller", "Spring MVC, @RestController", "/routes/estimate, /routes, /routes/{id}/replan")
+  Component(estimate, "Estimate Service", "Spring @Service", "Расстояние и время между точками для типа ТС")
+  Component(query, "Route Query", "Spring @Service, Spring Data JPA", "Чтение маршрутов и запросов на перепланирование")
+  Component(replan, "Replan Handler", "Spring @Service, @Transactional", "Сохраняет PlanningRequest и запись outbox в одной транзакции")
+  Component(tile_client, "Tile Client", "Spring RestClient, Resilience4j", "POST /matrix")
+  Component(relay, "Outbox Relay", "Spring @Scheduled, KafkaTemplate", "Публикует route.planning-requests")
+}
+
+Rel(public_gw, auth, "Запросы /routes", "REST")
+Rel(pricing_svc, auth, "POST /routes/estimate", "REST")
+Rel(auth, api, "Передаёт проверенный запрос")
+Rel(api, estimate, "Оценка")
+Rel(api, query, "Чтение")
+Rel(api, replan, "Перепланирование")
+Rel(estimate, tile_client, "Матрица расстояний")
+Rel(tile_client, tile_svc, "POST /matrix", "REST")
+Rel(query, route_db, "Читает маршруты", "JDBC")
+Rel(replan, route_db, "Пишет PlanningRequest и outbox", "JDBC")
+Rel(relay, route_db, "Читает outbox", "JDBC")
+Rel(relay, kafka, "Публикует route.planning-requests", "Kafka")
+
+SHOW_LEGEND()
+@enduml

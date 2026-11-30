@@ -33,7 +33,7 @@ rectangle "Identity Provider\nпрофили клиентов" as idp <<external
 shipment --> pricing : Customer/Supplier\nпроверка и фиксация котировки\nREST
 pricing --> route : Customer/Supplier\nоценка расстояния и времени\nREST
 route --> fleet : Customer/Supplier\nбронирование ТС и водителя\nREST
-route --> tiles : Open Host Service / Conformist\nгеокодинг, путь, матрица расстояний\nREST
+route --> tiles : Open Host Service / Conformist\nпуть и матрица расстояний\nREST
 notification --> fleet : Customer/Supplier\nконтакт водителя\nREST
 
 ' События
@@ -52,8 +52,9 @@ notification --> comms : ACL\nотправка сообщений\nHTTPS
 notification --> idp : ACL\nконтакт клиента\nHTTPS
 
 legend right
-  Сплошная стрелка: синхронный вызов, от вызывающего к вызываемому
-  Пунктирная стрелка: событие Kafka, от издателя к подписчику
+  Сплошная стрелка: синхронный вызов, от вызывающего (downstream) к вызываемому (upstream)
+  Пунктирная стрелка: событие Kafka, от издателя (upstream) к подписчику (downstream)
+  Partnership: команды согласуют контракт событий, upstream/downstream нет
   Стереотип: тип поддомена (core, supporting, generic) или внешняя система
   Пунктирная рамка: граница платформы. Map Tiles — внутренний generic-контекст,
   тайлы клиенты получают через Public Gateway, внешнего картографического провайдера нет

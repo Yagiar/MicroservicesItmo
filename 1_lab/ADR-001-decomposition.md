@@ -39,7 +39,7 @@ Shipment (с Cargo), Pricing, Route (API и воркер Route Planner), Fleet (
 | Критерий | A. Сервис на сущность | B. Монолит + Tracking | C. Семь сервисов |
 |---|---|---|---|
 | Независимое масштабирование | да | только Tracking | да |
-| Доступность критичных операций | хуже из-за длинных цепочек | один домен отказа на пять модулей | приём заказов и телеметрии изолирован |
+| Доступность критичных операций | хуже из-за длинных цепочек | один домен отказа на шесть модулей | приём заказов и телеметрии изолирован |
 | Владение данными | формальное, инварианты разорваны | по соглашению, общая БД | явное, БД у каждого сервиса |
 | Выделение нового сервиса | дробить уже некуда | дорого, сначала нужно разделить БД | заложено |
 | Работа пяти команд | 8 сервисов, сильная связанность | общий релиз у четырёх команд | 7 сервисов, основной сервис у каждой команды |
@@ -61,7 +61,7 @@ Shipment (с Cargo), Pricing, Route (API и воркер Route Planner), Fleet (
 
 - Синхронный REST используется только там, где ответ нужен немедленно: проверка котировки, оценка расстояния, бронирование, получение контакта.
 - Все изменения состояния передаются событиями Kafka через Transactional Outbox.
-- Жизненный цикл заказа реализован хореографической сагой между Shipment, Route Planner и Fleet.
+- Жизненный цикл заказа реализован хореографической сагой между Shipment и Route Planner. Бронирование в Fleet — синхронный шаг внутри Route Planner с компенсацией через снятие брони ([README, раздел 5](README.md#5-основные-взаимодействия)).
 
 ## Обоснование выбора
 
@@ -95,6 +95,26 @@ Shipment (с Cargo), Pricing, Route (API и воркер Route Planner), Fleet (
 
 ## Итоговая архитектурная схема (C4)
 
+Схема построена по уровням C4: системный контекст, контейнеры и компоненты (уровень кода не нужен), плюс дополнительная диаграмма развёртывания. Клиентские приложения (веб-кабинет клиента и диспетчера, мобильное приложение водителя) в рамки работы не входят: на схемах люди обращаются к платформе через них, а сами приложения не показаны контейнерами.
+
+Сокращения на схемах:
+
+| Сокращение | Расшифровка |
+|---|---|
+| ТС | транспортное средство |
+| ЦОД | центр обработки данных, площадка |
+| JWT, JWKS | токен доступа и набор открытых ключей Identity Provider для его проверки |
+| ACL | Anti-Corruption Layer, слой перевода чужой модели в свою |
+| GSLB | глобальный DNS-балансировщик между ЦОДами |
+| HPA | Horizontal Pod Autoscaler, автомасштабирование подов Kubernetes |
+| L4 VIP | виртуальный IP балансировщика транспортного уровня |
+| JDBC, CQL, RESP | протоколы доступа к PostgreSQL, Cassandra и Redis |
+| WAL | журнал PostgreSQL, по которому работает репликация и архив |
+| ISR, acks=all | синхронные реплики партиции Kafka и подтверждение записи всеми ими |
+| QUORUM | запись и чтение Cassandra подтверждаются большинством реплик (2 из 3) |
+| OSM | OpenStreetMap, открытые картографические данные |
+| MBTiles | формат файла с векторными тайлами карты |
+
 ### Уровень 1. Системный контекст
 
 ![C4, системный контекст](diagrams/c4-context.png)
@@ -111,39 +131,51 @@ Shipment (с Cargo), Pricing, Route (API и воркер Route Planner), Fleet (
 
 ### Уровень 3. Компоненты
 
-Компонентная диаграмма раскрывает один сервис, поэтому их семь, по одной на сервис. У Route и Tracking несколько контейнеров, они показаны в одной схеме отдельными рамками.
+По C4 компонентная диаграмма раскрывает один контейнер, поэтому схем десять, по одной на каждый контейнер собственной разработки. У Route Service и Tracking Service несколько контейнеров, у каждого своя схема. Шлюзы (Kong), хранилища и Kafka — готовые продукты, на компоненты они не раскрываются. Технологии компонентов: Spring MVC, Spring Kafka, Spring Data, Spring Security (OAuth2 Resource Server), Resilience4j.
 
-**Shipment Service**: приём заказа, машина состояний, outbox, деградация до PRICE_PENDING. Исходник: [diagrams/c4-component-shipment.puml](diagrams/c4-component-shipment.puml).
+**Shipment API** (Shipment Service): приём заказа, машина состояний, outbox, деградация до PRICE_PENDING. Исходник: [diagrams/c4-component-shipment.puml](diagrams/c4-component-shipment.puml).
 
-![C4, компоненты Shipment Service](diagrams/c4-component-shipment.png)
+![C4, компоненты Shipment API](diagrams/c4-component-shipment.png)
 
-**Pricing Service**: расчёт котировки, кэш оценок и котировок в Redis, тарифы в памяти. Исходник: [diagrams/c4-component-pricing.puml](diagrams/c4-component-pricing.puml).
+**Pricing API** (Pricing Service): расчёт котировки, кэш оценок и котировок в Redis, тарифы в памяти. Исходник: [diagrams/c4-component-pricing.puml](diagrams/c4-component-pricing.puml).
 
-![C4, компоненты Pricing Service](diagrams/c4-component-pricing.png)
+![C4, компоненты Pricing API](diagrams/c4-component-pricing.png)
 
-**Route Service**: два контейнера: Route API и воркер Route Planner с сагой назначения. Исходник: [diagrams/c4-component-route.puml](diagrams/c4-component-route.puml).
+**Route API** (Route Service): оценка расстояния, чтение маршрутов, приём перепланирования. Исходник: [diagrams/c4-component-route-api.puml](diagrams/c4-component-route-api.puml).
 
-![C4, компоненты Route Service](diagrams/c4-component-route.png)
+![C4, компоненты Route API](diagrams/c4-component-route-api.png)
 
-**Fleet Service**: модули транспорта и водителей, атомарная бронь пары. Исходник: [diagrams/c4-component-fleet.puml](diagrams/c4-component-fleet.puml).
+**Route Planner** (Route Service): воркер: сага назначения, подбор кандидатов, бронь в Fleet. Исходник: [diagrams/c4-component-route-planner.puml](diagrams/c4-component-route-planner.puml).
 
-![C4, компоненты Fleet Service](diagrams/c4-component-fleet.png)
+![C4, компоненты Route Planner](diagrams/c4-component-route-planner.png)
 
-**Tracking Service**: три контейнера: Ingest, Writer, Query. Исходник: [diagrams/c4-component-tracking.puml](diagrams/c4-component-tracking.puml).
+**Fleet API** (Fleet Service): модули транспорта и водителей, атомарная бронь пары. Исходник: [diagrams/c4-component-fleet.puml](diagrams/c4-component-fleet.puml).
 
-![C4, компоненты Tracking Service](diagrams/c4-component-tracking.png)
+![C4, компоненты Fleet API](diagrams/c4-component-fleet.png)
 
-**Notification Service**: шаблоны, выбор канала, доставка с повторами, webhook провайдеров. Исходник: [diagrams/c4-component-notification.puml](diagrams/c4-component-notification.puml).
+**Tracking Ingest** (Tracking Service): приём и нормализация телеметрии. Исходник: [diagrams/c4-component-tracking-ingest.puml](diagrams/c4-component-tracking-ingest.puml).
 
-![C4, компоненты Notification Service](diagrams/c4-component-notification.png)
+![C4, компоненты Tracking Ingest](diagrams/c4-component-tracking-ingest.png)
 
-**Tile Service**: тайлы, геокодинг, расчёт пути, версии набора данных. Исходник: [diagrams/c4-component-tiles.puml](diagrams/c4-component-tiles.puml).
+**Tracking Writer** (Tracking Service): запись событий и позиций, выделение вех. Исходник: [diagrams/c4-component-tracking-writer.puml](diagrams/c4-component-tracking-writer.puml).
 
-![C4, компоненты Tile Service](diagrams/c4-component-tiles.png)
+![C4, компоненты Tracking Writer](diagrams/c4-component-tracking-writer.png)
+
+**Tracking Query** (Tracking Service): проверка доступа, чтение позиции и истории. Исходник: [diagrams/c4-component-tracking-query.puml](diagrams/c4-component-tracking-query.puml).
+
+![C4, компоненты Tracking Query](diagrams/c4-component-tracking-query.png)
+
+**Notification** (Notification Service): шаблоны, выбор канала, доставка с повторами, webhook провайдеров. Исходник: [diagrams/c4-component-notification.puml](diagrams/c4-component-notification.puml).
+
+![C4, компоненты Notification](diagrams/c4-component-notification.png)
+
+**Tile API** (Tile Service): тайлы, геокодинг, расчёт пути на GraphHopper, версии данных. Исходник: [diagrams/c4-component-tiles.puml](diagrams/c4-component-tiles.puml).
+
+![C4, компоненты Tile API](diagrams/c4-component-tiles.png)
 
 ### Развёртывание
 
-Каждый контейнер работает в трёх независимых ЦОДах, у каждого хранилища есть реплика в каждом из них. Число подов в каждом ЦОДе меняет HPA, балансировщик сам находит новые поды, метрики собирает Prometheus. Подробности в [разделах 9–11 отчёта](README.md#9-размещение-и-репликация).
+Дополнительная диаграмма C4 (deployment): показывает, как контейнеры уровня 2 размещены по ЦОДам. ЦОД A раскрыт полностью, в B и C поимённо показаны реплики хранилищ, а сервисы обозначены узлом Kubernetes с тем же составом. Каждый контейнер работает в трёх независимых ЦОДах, у каждого хранилища есть копия в каждом из них: реплика для хранимых данных, независимая копия для кэша Pricing и данных карты. Число подов в каждом ЦОДе меняет HPA, балансировщик сам находит новые поды, метрики собирает Prometheus. Подробности в [разделах 9–11 отчёта](README.md#9-размещение-и-репликация).
 
 ![C4, развёртывание](diagrams/c4-deployment.png)
 

@@ -1,0 +1,30 @@
+@startuml c4-component-tracking-query
+!include <C4/C4_Component>
+
+title C4, уровень 3: компоненты контейнера Tracking Query (Tracking Service)
+
+Container(public_gw, "Public Gateway", "Kong Ingress Controller", "Запросы клиентов и диспетчеров")
+ContainerDb(tracking_db, "Tracking Store", "Cassandra", "TrackingEvent, проекция заказ — транспорт — клиент")
+ContainerDb(tracking_cache, "Latest Positions", "Redis", "Последняя позиция ТС")
+
+Container_Boundary(query, "Tracking Query") {
+  Component(auth, "Auth Filter", "Spring Security, OAuth2 Resource Server", "Проверяет JWT по кэшу JWKS Identity Provider; позиции по ТС видит только диспетчер")
+  Component(query_api, "Query Controller", "Spring MVC, @RestController", "/tracking/shipments/..., /tracking/vehicles/...")
+  Component(access, "Access Checker", "Spring @Service", "Находит ТС по заказу через проекцию и проверяет, что заказ принадлежит клиенту")
+  Component(reader, "Tracking Reader", "Spring @Service", "Последняя позиция из Redis, история и вехи из Cassandra")
+  Component(cass_repo, "Event Repository", "Spring Data Cassandra", "История, вехи и проекция")
+  Component(redis_repo, "Position Repository", "Spring Data Redis", "Последние позиции")
+}
+
+Rel(public_gw, auth, "GET /tracking/...", "REST")
+Rel(auth, query_api, "Передаёт проверенный запрос")
+Rel(query_api, access, "Проверить доступ к заказу")
+Rel(query_api, reader, "Прочитать позицию или историю")
+Rel(access, cass_repo, "Проекция заказа")
+Rel(reader, cass_repo, "История и вехи")
+Rel(reader, redis_repo, "Последняя позиция")
+Rel(cass_repo, tracking_db, "Читает события и проекцию", "CQL")
+Rel(redis_repo, tracking_cache, "Читает позиции", "RESP")
+
+SHOW_LEGEND()
+@enduml

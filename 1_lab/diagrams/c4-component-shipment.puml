@@ -1,40 +1,38 @@
 @startuml c4-component-shipment
 !include <C4/C4_Component>
 
-title C4, уровень 3: компоненты Shipment Service
+title C4, уровень 3: компоненты контейнера Shipment API (Shipment Service)
 
-Container(public_gw, "Public Gateway", "Kong без БД", "Маршрутизирует запросы клиентов и диспетчеров")
-Container(pricing_svc, "Pricing Service", "REST API", "Котировки")
+Container(public_gw, "Public Gateway", "Kong Ingress Controller", "Маршрутизирует запросы клиентов и диспетчеров")
+Container(pricing_svc, "Pricing API", "Java 21, Spring Boot", "Котировки")
 ContainerDb(shipment_db, "Shipment DB", "PostgreSQL", "Shipment, Cargo, история статусов, outbox")
 ContainerQueue(kafka, "Kafka", "Apache Kafka", "shipment.events, route.events, tracking.milestones")
-System_Ext(idp, "Identity Provider", "Публикует ключи JWKS")
 
-Container_Boundary(shipment, "Shipment Service") {
-  Component(auth, "Auth Filter", "JWT, кэш JWKS", "Проверяет токен и права: клиент видит только свои заказы")
-  Component(api, "Shipment API", "REST-контроллеры", "Эндпоинты /shipments: создание, чтение, правка, отмена, reassign, история")
-  Component(app, "Shipment Application Service", "сервис приложения", "Сценарии: создать заказ, изменить, отменить, применить событие; одна транзакция на сценарий")
-  Component(domain, "Shipment Aggregate", "доменная модель", "Shipment и Cargo, машина состояний статусов, инварианты, версия агрегата")
-  Component(pricing_client, "Pricing Client", "HTTP-клиент, таймаут 300 мс, circuit breaker", "Проверяет котировку; при отказе заказ уходит в PRICE_PENDING")
-  Component(repo, "Shipment Repository", "SQL", "Хранит агрегат, историю статусов и записи outbox в одной транзакции")
-  Component(relay, "Outbox Relay", "фоновая задача", "Читает outbox и публикует shipment.events")
-  Component(consumer, "Event Consumer", "Kafka consumer", "Принимает route.events и tracking.milestones, отбрасывает дубли и запоздавшие события")
-  Component(repricer, "Price Pending Job", "фоновая задача", "Повторно фиксирует цену у заказов в PRICE_PENDING")
+Container_Boundary(shipment, "Shipment API") {
+  Component(auth, "Auth Filter", "Spring Security, OAuth2 Resource Server", "Проверяет JWT по кэшу ключей JWKS Identity Provider и права: клиент видит только свои заказы")
+  Component(api, "Shipment Controller", "Spring MVC, @RestController", "Эндпоинты /shipments: создание, чтение, правка, отмена, reassign, история")
+  Component(app, "Shipment Application Service", "Spring @Service, @Transactional", "Сценарии: создать, изменить, отменить, применить событие; одна транзакция на сценарий")
+  Component(domain, "Shipment Aggregate", "Java, доменная модель", "Shipment и Cargo, машина состояний статусов, инварианты, версия агрегата")
+  Component(pricing_client, "Pricing Client", "Spring RestClient, Resilience4j", "Проверяет котировку: таймаут 300 мс, circuit breaker; при отказе заказ уходит в PRICE_PENDING")
+  Component(repo, "Shipment Repository", "Spring Data JPA", "Хранит агрегат, историю статусов и записи outbox в одной транзакции")
+  Component(relay, "Outbox Relay", "Spring @Scheduled, KafkaTemplate", "Читает outbox и публикует shipment.events")
+  Component(consumer, "Event Consumer", "Spring Kafka, @KafkaListener", "Принимает route.events и tracking.milestones, отбрасывает дубли и запоздавшие события")
+  Component(repricer, "Price Pending Job", "Spring @Scheduled", "Повторно проверяет котировку у заказов в PRICE_PENDING на момент создания заказа")
 }
 
 Rel(public_gw, auth, "Запросы /shipments", "REST")
-Rel(auth, idp, "Получает ключи, кэширует", "HTTPS")
-Rel(auth, api, "Проверенный запрос")
+Rel(auth, api, "Передаёт проверенный запрос")
 Rel(api, app, "Команды и запросы")
 Rel(consumer, app, "Применить событие")
-Rel(repricer, app, "Зафиксировать цену")
+Rel(repricer, app, "Зафиксировать цену или отменить заказ")
 Rel(app, domain, "Переходы статусов, проверка инвариантов")
 Rel(app, pricing_client, "Проверить котировку")
 Rel(app, repo, "Загрузить и сохранить")
 Rel(pricing_client, pricing_svc, "GET /quotes/{id}", "REST")
-Rel(repo, shipment_db, "SQL")
-Rel(relay, shipment_db, "Читает outbox", "SQL")
-Rel(relay, kafka, "shipment.events")
-Rel(kafka, consumer, "route.events, tracking.milestones")
+Rel(repo, shipment_db, "Читает и пишет заказы и outbox", "JDBC")
+Rel(relay, shipment_db, "Читает outbox", "JDBC")
+Rel(relay, kafka, "Публикует shipment.events", "Kafka")
+Rel(kafka, consumer, "Доставляет route.events, tracking.milestones", "Kafka")
 
 SHOW_LEGEND()
 @enduml

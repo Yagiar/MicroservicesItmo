@@ -1,0 +1,23 @@
+@startuml c4-component-tracking-ingest
+!include <C4/C4_Component>
+
+title C4, уровень 3: компоненты контейнера Tracking Ingest (Tracking Service)
+
+Container(ingest_gw, "Ingest Gateway", "Kong Ingress Controller", "Телеметрия от трекеров и приложения водителя")
+ContainerQueue(kafka, "Kafka", "Apache Kafka", "tracking.positions")
+
+Container_Boundary(ingest, "Tracking Ingest") {
+  Component(auth, "Auth Filter", "Spring Security, OAuth2 Resource Server", "Проверяет JWT по кэшу JWKS Identity Provider; отправлять может только трекер или водитель")
+  Component(events_api, "Events Controller", "Spring MVC, @RestController", "POST /tracking/events: пакет отметок, ответ 202")
+  Component(normalizer, "Telemetry Normalizer", "Java, ACL", "Приводит форматы трекеров к PositionReported, проверяет координаты и время")
+  Component(producer, "Position Producer", "Spring Kafka, KafkaTemplate, acks=all", "Пишет в tracking.positions по ключу vehicleId; при отказе Kafka отвечает 503")
+}
+
+Rel(ingest_gw, auth, "POST /tracking/events", "REST")
+Rel(auth, events_api, "Передаёт проверенный запрос")
+Rel(events_api, normalizer, "Отметки пакета")
+Rel(normalizer, producer, "PositionReported")
+Rel(producer, kafka, "Публикует tracking.positions", "Kafka")
+
+SHOW_LEGEND()
+@enduml

@@ -1,0 +1,32 @@
+@startuml c4-component-tracking-writer
+!include <C4/C4_Component>
+
+title C4, уровень 3: компоненты контейнера Tracking Writer (Tracking Service)
+
+ContainerQueue(kafka, "Kafka", "Apache Kafka", "tracking.positions, route.events, tracking.milestones")
+ContainerDb(tracking_db, "Tracking Store", "Cassandra", "TrackingEvent, проекция заказ — транспорт — клиент")
+ContainerDb(tracking_cache, "Latest Positions", "Redis", "Последняя позиция ТС")
+
+Container_Boundary(writer, "Tracking Writer") {
+  Component(pos_consumer, "Position Consumer", "Spring Kafka, @KafkaListener", "tracking.positions: отметки типа POSITION, PICKED_UP, DELIVERED; дубли отбрасываются по eventId")
+  Component(assign_consumer, "Assignment Consumer", "Spring Kafka, @KafkaListener", "route.events: ведёт проекцию заказ — транспорт — клиент")
+  Component(store_writer, "Event Store Writer", "Spring Data Cassandra, QUORUM", "Пишет TrackingEvent в партицию vehicleId + день")
+  Component(latest_updater, "Latest Position Updater", "Spring Data Redis", "Обновляет последнюю позицию, если отметка новее")
+  Component(milestones, "Milestone Detector", "Java, доменная логика", "Отметки PICKED_UP и DELIVERED превращает в вехи, сверяя shipmentId с проекцией")
+  Component(milestone_producer, "Milestone Producer", "Spring Kafka, KafkaTemplate, идемпотентный producer", "Публикует tracking.milestones после записи в Cassandra; offset подтверждается после публикации")
+}
+
+Rel(kafka, pos_consumer, "Доставляет tracking.positions", "Kafka")
+Rel(kafka, assign_consumer, "Доставляет route.events", "Kafka")
+Rel(pos_consumer, store_writer, "Сохранить событие")
+Rel(pos_consumer, latest_updater, "Обновить позицию")
+Rel(pos_consumer, milestones, "Проверить на вехи")
+Rel(milestones, milestone_producer, "Веха")
+Rel(milestones, tracking_db, "Сверяет shipmentId с проекцией", "CQL")
+Rel(assign_consumer, tracking_db, "Пишет проекцию", "CQL")
+Rel(store_writer, tracking_db, "Пишет TrackingEvent", "CQL")
+Rel(latest_updater, tracking_cache, "Пишет последнюю позицию", "RESP")
+Rel(milestone_producer, kafka, "Публикует tracking.milestones", "Kafka")
+
+SHOW_LEGEND()
+@enduml

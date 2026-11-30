@@ -1,0 +1,43 @@
+@startuml c4-component-route-planner
+!include <C4/C4_Component>
+
+title C4, уровень 3: компоненты контейнера Route Planner (Route Service)
+
+Container(tile_svc, "Tile API", "Java 21, Spring Boot, GraphHopper", "Путь и матрица")
+Container(fleet_svc, "Fleet API", "Java 21, Spring Boot", "Бронирование ТС и водителя")
+ContainerDb(route_db, "Route DB", "PostgreSQL + PostGIS", "Route, проекция доступности, outbox; общая с Route API")
+ContainerQueue(kafka, "Kafka", "Apache Kafka", "shipment.events, fleet.events, route.planning-requests, route.events")
+
+Container_Boundary(route_planner, "Route Planner") {
+  Component(consumers, "Event Consumers", "Spring Kafka, @KafkaListener", "shipment.events, route.planning-requests, fleet.events; ключ shipmentId, дубли отбрасываются")
+  Component(projection, "Availability Projection", "Spring @Service, Spring Data JPA", "Ведёт копию доступности ТС и водителей из fleet.events")
+  Component(saga, "Assignment Saga Handler", "Spring @Service, @Transactional", "Назначение, повторное назначение (assignmentAttempt), перепланирование, отмена и завершение рейса")
+  Component(builder, "Route Builder", "Java, алгоритм", "Строит маршрут и плановое время по пути из Tile Service")
+  Component(selector, "Candidate Selector", "Java, алгоритм", "Выбирает пары ТС и водитель по проекции и параметрам груза")
+  Component(fleet_client, "Fleet Client", "Spring RestClient, Resilience4j", "Бронирует пару с Idempotency-Key, при 409 берёт следующего кандидата; читает доступность при старте")
+  Component(tile_client, "Tile Client", "Spring RestClient, Resilience4j", "/directions, /matrix; координаты точек приходят в ShipmentConfirmed")
+  Component(repo, "Route Repository", "Spring Data JPA", "Route, проекция доступности и outbox")
+  Component(timeout_job, "Assignment Timeout Job", "Spring @Scheduled", "Через 2 минуты без свободной пары публикует RouteAssignmentFailed; не идёт, пока открыт circuit breaker к Fleet или Tile")
+  Component(relay, "Outbox Relay", "Spring @Scheduled, KafkaTemplate", "Публикует route.events")
+}
+
+Rel(kafka, consumers, "Доставляет входящие события", "Kafka")
+Rel(consumers, projection, "Статусы ТС и водителей")
+Rel(consumers, saga, "Заказ подтверждён, отменён, доставлен; replan")
+Rel(saga, builder, "Построить маршрут")
+Rel(saga, selector, "Получить кандидатов")
+Rel(saga, fleet_client, "Забронировать, снять бронь")
+Rel(saga, repo, "Сохранить Route и outbox в одной транзакции")
+Rel(timeout_job, saga, "Истёк таймаут назначения")
+Rel(builder, tile_client, "Путь")
+Rel(selector, repo, "Читает проекцию доступности")
+Rel(projection, repo, "Обновляет проекцию")
+Rel(projection, fleet_client, "Начальное наполнение проекции")
+Rel(tile_client, tile_svc, "POST /directions, /matrix", "REST")
+Rel(fleet_client, fleet_svc, "POST, DELETE /reservations, GET /availability", "REST")
+Rel(repo, route_db, "Читает и пишет маршруты, проекцию, outbox", "JDBC")
+Rel(relay, route_db, "Читает outbox", "JDBC")
+Rel(relay, kafka, "Публикует route.events", "Kafka")
+
+SHOW_LEGEND()
+@enduml

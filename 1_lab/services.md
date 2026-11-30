@@ -5,7 +5,8 @@
 Общие правила для всех сервисов:
 
 - Данные сервиса меняет только он сам. Другие сервисы получают их через API или события, общих БД нет.
-- События публикуются через Transactional Outbox, потребители идемпотентны.
+- Все сервисы написаны на Java 21 и Spring Boot 3 ([README, раздел 1](README.md#1-исходные-данные-и-допущения)).
+- События публикуются через Transactional Outbox, потребители идемпотентны. Исключение — Tracking: у Ingest нет своей БД, а у Cassandra нет транзакций вместе с Kafka; как там обеспечена доставка, описано в разделах Tracking.
 - Каждый сервис сам проверяет JWT и права доступа к своим данным, внутренние вызовы идут с токеном вызывающего сервиса ([README, раздел 4](README.md#4-границы-сервисов-ответственность-и-владение-данными)).
 - Число подов каждого развёртывания меняет HPA по метрике из поля `Scalability`, минимум 2 пода в каждом ЦОДе ([раздел 10 отчёта](README.md#10-балансировка-и-автомасштабирование)).
 - В поле `API` перечислены все бизнес-эндпоинты сервиса и кто их вызывает. Кроме них каждое развёртывание (включая воркеры) отдаёт служебные `GET /health/live`, `GET /health/ready` (для `livenessProbe` и `readinessProbe` Kubernetes) и `GET /metrics` (для Prometheus). Служебные эндпоинты доступны только внутри кластера, шлюзы их наружу не публикуют.
@@ -16,7 +17,7 @@
 
 | Гарантирует | Не гарантирует |
 |---|---|
-| Отказ пода, узла или целого ЦОДа не останавливает ни один сервис: два оставшихся ЦОДа рассчитаны на весь пик (запас 50 % в каждом) | Защиту от ошибки в коде или конфигурации: одна и та же версия работает во всех ЦОДах. Против этого выкладка идёт по одному ЦОДу с автоматическим откатом по росту доли ошибок |
+| Отказ пода, узла или целого ЦОДа не останавливает ни один сервис: два оставшихся ЦОДа рассчитаны на весь пик (мощность каждого ЦОДа — 50 % пика) | Защиту от ошибки в коде или конфигурации: одна и та же версия работает во всех ЦОДах. Против этого выкладка идёт по одному ЦОДу с автоматическим откатом по росту доли ошибок |
 | Подтверждённая запись в PostgreSQL, Cassandra и Kafka не теряется при отказе ЦОДа (RPO = 0) | Непрерывность записи в PostgreSQL: пока Patroni переключает лидера, запись в этот сервис недоступна до 1 мин |
 | Чтение идёт из локальной реплики своего ЦОДа | Работу при отказе двух ЦОДов сразу: запись в PostgreSQL останавливается намеренно, переключение ручное |
 
@@ -30,7 +31,8 @@ Responsibility:
 Жизненный цикл заказа: единственный источник истины о статусе заказа.
 Фиксация цены: в заказ копируется снимок котировки, новый тариф принятый заказ не меняет.
 Участие в саге назначения рейса: публикует подтверждение и отмену заказа, принимает результат назначения.
-Отложенная фиксация цены: фоновая задача повторно проверяет котировку у заказов в PRICE_PENDING.
+Отложенная фиксация цены: фоновая задача повторно проверяет котировку у заказов в PRICE_PENDING
+на момент создания заказа; просроченная или ненайденная котировка ведёт к CANCELLED (QUOTE_REJECTED).
 
 Owned Data:
 Shipment (агрегат)
@@ -47,7 +49,8 @@ Outbox: события, ожидающие публикации в Kafka
 PRICE_PENDING -> CONFIRMED          цена зафиксирована после восстановления Pricing
 CONFIRMED -> ASSIGNED               RouteAssigned
 CONFIRMED -> ASSIGNMENT_FAILED      RouteAssignmentFailed
-ASSIGNMENT_FAILED -> CONFIRMED      повторное назначение по запросу диспетчера
+ASSIGNMENT_FAILED -> CONFIRMED      повторное назначение по запросу диспетчера (reassign)
+PRICE_PENDING -> CANCELLED          котировка не найдена или была просрочена на момент создания заказа
 ASSIGNED -> IN_TRANSIT              веха ShipmentPickedUp
 IN_TRANSIT -> DELIVERED             веха ShipmentDelivered
 PRICE_PENDING, CONFIRMED, ASSIGNED, ASSIGNMENT_FAILED -> CANCELLED
@@ -57,6 +60,8 @@ PRICE_PENDING, CONFIRMED, ASSIGNED, ASSIGNMENT_FAILED -> CANCELLED
 Изменить адрес, окно или груз можно только до назначения рейса (до ASSIGNED).
 Цена после фиксации не меняется.
 Переход проверяется по версии агрегата, повторное или запоздавшее событие не откатывает статус.
+Результат назначения (RouteAssigned, RouteAssignmentFailed) применяется, только если его
+assignmentAttempt совпадает с текущей попыткой заказа; результат прошлой попытки отбрасывается.
 
 Data Owner:
 Команда Orders
@@ -75,7 +80,8 @@ POST /shipments/{id}/cancel         отмена с указанием прич�
 GET /shipments/{id}/history         история статусов с причинами и временем
 
 Только диспетчер:
-POST /shipments/{id}/reassign       повторное назначение после ASSIGNMENT_FAILED
+POST /shipments/{id}/reassign       повторное назначение после ASSIGNMENT_FAILED: статус CONFIRMED
+                                    и повторный ShipmentConfirmed со следующим assignmentAttempt
 
 Dependencies:
 Pricing Service: проверка котировки при создании (таймаут 300 мс, circuit breaker);
@@ -87,7 +93,8 @@ Communication:
 REST + Kafka
 Синхронно: GET /quotes/{id} в Pricing
 Публикует: shipment.events
-  ShipmentConfirmed (цена, адреса, окна, параметры груза: всё, что нужно Route для подбора)
+  ShipmentConfirmed (цена, адреса и координаты, окна, параметры груза, customerId, номер попытки
+    assignmentAttempt: всё, что нужно Route для подбора; при reassign публикуется повторно)
   ShipmentCancelled (причина)
   ShipmentStatusChanged (новый статус, версия агрегата)
 Потребляет: route.events, tracking.milestones
@@ -217,6 +224,8 @@ Responsibility:
 Компенсации саги: при отмене заказа отменяет рейс и снимает бронь,
 при доставке завершает рейс и освобождает ресурсы.
 Ведение проекции доступности из fleet.events.
+ShipmentCancelled по заказу, для которого маршрут ещё не создавался (например, отмена из
+PRICE_PENDING), подтверждается без действий: компенсировать нечего.
 
 Owned Data:
 Route (создаёт и меняет)
@@ -233,7 +242,7 @@ API:
 Состояние маршрутов, которые строит воркер, читается через Route API.
 
 Dependencies:
-Tile Service: геокодинг адресов и матрица расстояний
+Tile Service: путь и матрица расстояний (координаты точек уже есть в ShipmentConfirmed, геокодинг не нужен)
 Fleet Service: POST /reservations, DELETE /reservations/{id};
   при ответе 409 берётся следующий кандидат;
   GET /availability только для начального наполнения проекции доступности
@@ -242,10 +251,12 @@ Shipment Service: события заказа (только Kafka)
 Communication:
 Kafka + REST
 Потребляет: shipment.events, fleet.events, route.planning-requests
-Публикует: route.events (RouteAssigned, RouteAssignmentFailed)
+Публикует: route.events (RouteAssigned, RouteAssignmentFailed; в обоих assignmentAttempt из ShipmentConfirmed)
 Синхронно: Tile Service, Fleet Service
 Ключ партиции shipmentId: все события одного заказа обрабатывает один экземпляр по порядку.
-Подбор ограничен таймаутом 2 минуты, после него публикуется RouteAssignmentFailed.
+Подбор ограничен таймаутом 2 минуты, после него публикуется RouteAssignmentFailed:
+свободной пары нет. Пока circuit breaker к Fleet или Tile Service открыт, таймаут не идёт:
+это не отсутствие ресурса, а отказ зависимости, и подбор продолжается после восстановления.
 
 Scalability:
 Масштабируется отдельно от Route API: по отставанию consumer group и CPU,
@@ -266,7 +277,7 @@ Owned Data:
 Vehicle
 Driver
 Reservation (уникальность брони защищает от двойного назначения)
-Хранилище: PostgreSQL, схемы vehicle и driver без межсхемных JOIN
+Хранилище: PostgreSQL, схемы vehicle, driver и reservation без межсхемных JOIN
 
 Data Owner:
 Команда Fleet
@@ -313,16 +324,20 @@ Scalability:
 Write-операции бронирования упираются в primary PostgreSQL, чтение можно вынести в реплики.
 ```
 
-## Tracking Service
+## Tracking Service (Ingest и Query)
+
+Tracking Service — один bounded context и одна команда, но три развёртывания с разным профилем нагрузки: Ingest принимает телеметрию, Query отдаёт позицию и историю, а [Tracking Writer](#tracking-writer-воркер-tracking-service) асинхронно сохраняет события и выделяет вехи. Все три собираются из одного репозитория и работают с одними хранилищами Tracking; другие сервисы к ним доступа не имеют.
 
 ```text
-Service: Tracking Service
+Service: Tracking Service (Ingest и Query)
 
 Responsibility:
-Приём телеметрии и вех доставки, хранение истории, выдача текущей позиции и истории перемещений.
+Ingest: приём телеметрии и вех от трекеров и приложения водителя, нормализация форматов (ACL),
+запись в Kafka. Сам ничего не хранит.
+Query: выдача текущей позиции, истории перемещений и вех с проверкой доступа к заказу.
 
 Owned Data:
-TrackingEvent (неизменяемые записи)
+TrackingEvent (неизменяемые записи; пишет Tracking Writer, читает Query)
 Проекция «заказ — транспорт — клиент» (копия из route.events, в RouteAssigned есть customerId; нужна для проверки доступа)
 Хранилище: Cassandra (партиция vehicleId + день, TTL 90 дней), Redis для последней позиции
 
@@ -331,7 +346,8 @@ Data Owner:
 
 API:
 Tracking Ingest (через Ingest Gateway; только трекер или водитель):
-POST /tracking/events               пакет отметок: позиции и вехи (груз забран, груз доставлен);
+POST /tracking/events               пакет отметок; у каждой тип: POSITION, PICKED_UP или DELIVERED
+                                    (вехи отправляет водитель в приложении) и shipmentId для вех;
                                     у каждой отметки eventId, повторная отправка не создаёт дублей;
                                     ответ 202 после записи в Kafka, 503 при недоступности Kafka
 
@@ -348,20 +364,60 @@ GET /tracking/vehicles/latest?ids={id1,id2,...}  последние позици
 GET /tracking/vehicles/{id}/events?from={t}&to={t}&cursor={c}
                                                  история ТС за период, не больше суток за запрос
 
-Tracking Writer: бизнес-эндпоинтов нет, вход — топики Kafka.
-
 Dependencies:
-Route Service: привязка транспорта к заказу (только события)
-Телематика: источник GPS-данных (через ACL)
+Телематика: источник GPS-данных (через ACL в Ingest)
+Route Service: привязка транспорта к заказу (только события, через Tracking Writer)
 
 Communication:
 REST + Kafka
-Публикует: tracking.positions (внутренний топик), tracking.milestones
-Потребляет: tracking.positions, route.events
+Ingest публикует: tracking.positions (внутренний топик, событие PositionReported с типом отметки)
+Ingest пишет в Kafka напрямую, без outbox: своей БД у него нет, Kafka и есть первичная запись,
+а при недоступности Kafka клиент получает 503 и повторяет отправку из буфера.
 
 Scalability:
-Три независимо масштабируемых развёртывания одного сервиса:
-Ingest масштабируется по RPS, Writer по отставанию consumer group, Query по RPS.
+Ingest и Query масштабируются отдельно, оба по RPS; экземпляры не хранят состояния.
+```
+
+## Tracking Writer (воркер Tracking Service)
+
+```text
+Service: Tracking Writer (воркер Tracking Service)
+
+Responsibility:
+Сохранение отметок из tracking.positions в историю и последней позиции ТС.
+Выделение вех доставки (груз забран, груз доставлен) и их публикация в tracking.milestones.
+Ведение проекции «заказ — транспорт — клиент» из route.events.
+
+Owned Data:
+TrackingEvent (создаёт)
+Последняя позиция ТС (обновляет)
+Проекция «заказ — транспорт — клиент» (ведёт)
+Хранилище: Cassandra и Redis, общие с Tracking Query
+
+Data Owner:
+Команда Tracking
+
+API:
+Бизнес-эндпоинтов нет: входы — только топики Kafka,
+есть лишь служебные /health/live, /health/ready и /metrics.
+
+Dependencies:
+Route Service: route.events (только Kafka)
+
+Communication:
+Kafka
+Потребляет: tracking.positions, route.events
+Публикует: tracking.milestones (ShipmentPickedUp, ShipmentDelivered)
+Веха берётся из отметки типа PICKED_UP или DELIVERED; shipmentId сверяется с проекцией
+«заказ — транспорт»: веха от ТС, не назначенного на заказ, отбрасывается.
+Вехи публикуются без outbox: у Cassandra нет транзакций вместе с Kafka. Writer сначала пишет
+событие в Cassandra, затем публикует веху идемпотентным producer и только после этого
+подтверждает offset. При сбое между шагами отметка обрабатывается повторно (at-least-once),
+потребители вех отбрасывают дубли по eventId.
+
+Scalability:
+Масштабируется по отставанию consumer group, максимум подов не больше числа партиций
+tracking.positions. При сбое позиции устаревают, но не теряются: отметки ждут в Kafka.
 ```
 
 ## Notification Service
@@ -438,7 +494,7 @@ Responsibility:
 
 Owned Data:
 Набор данных карты одной версии, собранный из выгрузки OpenStreetMap по региону работы:
-  векторные тайлы (MBTiles), граф дорог для расчёта пути (OSRM), индекс геокодинга
+  векторные тайлы (MBTiles), граф дорог для расчёта пути (GraphHopper), индекс геокодинга
 Хранилище: файлы тайлов и графа на томах подов, индекс геокодинга в PostgreSQL + PostGIS.
 Данные только для чтения: каждый ЦОД держит свою полную копию, репликация не нужна.
 
@@ -466,7 +522,10 @@ Dependencies:
 
 Communication:
 REST
-Клиенты получают тайлы через Public Gateway, Route API и Route Planner вызывают /matrix, /directions и /geocode.
+Клиенты получают тайлы и геокодинг через Public Gateway, Route API и Route Planner вызывают /matrix и /directions.
+Импорт (Map Import Job) запускается в одном поде ЦОДа: поды Tile API берут блокировку ShedLock
+в индексе геокодинга, импорт выполняет тот, кто её получил. Остальные поды только переключаются
+на готовую версию. Каждый ЦОД собирает свою копию из одной и той же выгрузки.
 Обновление данных: новая версия собирается рядом со старой, проверяется и включается переключением версии,
 откат — переключение обратно. После переключения /tiles.json отдаёт новую версию,
 и клиенты начинают запрашивать тайлы по новым адресам, поэтому кэш не нужно сбрасывать.
