@@ -1,0 +1,44 @@
+@startuml c4-component-fleet
+!include <C4/C4_Component>
+
+title C4, уровень 3: компоненты Fleet Service
+
+Container(public_gw, "Public Gateway", "Kong без БД", "Запросы диспетчеров и водителей")
+Container(route_planner, "Route Planner", "воркер Kafka", "Бронирует пары, читает доступность")
+Container(notification_svc, "Notification Service", "REST API", "Запрашивает контакт водителя")
+ContainerDb(fleet_db, "Fleet DB", "PostgreSQL", "схемы vehicle, driver, reservation; outbox")
+ContainerQueue(kafka, "Kafka", "Apache Kafka", "fleet.events")
+
+Container_Boundary(fleet, "Fleet Service") {
+  Component(auth, "Auth Filter", "JWT, кэш JWKS", "Проверяет токен и права: контакт водителя только для Notification")
+  Component(vehicle_api, "Vehicle API", "REST-контроллеры", "/vehicles: учёт, характеристики, статус")
+  Component(driver_api, "Driver API", "REST-контроллеры", "/drivers: учёт, статус, контакт")
+  Component(res_api, "Reservation API", "REST-контроллеры", "/reservations, /availability")
+  Component(vehicle_mod, "Vehicle Module", "модуль", "Транспорт и его статусы, схема vehicle")
+  Component(driver_mod, "Driver Module", "модуль", "Водители, права, смены, схема driver")
+  Component(res_svc, "Reservation Service", "сервис приложения", "Атомарная бронь пары; уникальный индекс по интервалу не даёт двойного назначения")
+  Component(availability, "Availability Query", "чтение из реплики", "Свободные пары на интервал")
+  Component(relay, "Outbox Relay", "фоновая задача", "Публикует VehicleStatusChanged, DriverStatusChanged")
+}
+
+Rel(public_gw, auth, "/vehicles, /drivers, /reservations", "REST")
+Rel(route_planner, auth, "POST, DELETE /reservations, GET /availability", "REST")
+Rel(notification_svc, auth, "GET /drivers/{id}/contact", "REST")
+Rel(auth, vehicle_api, "Проверенный запрос")
+Rel(auth, driver_api, "Проверенный запрос")
+Rel(auth, res_api, "Проверенный запрос")
+Rel(vehicle_api, vehicle_mod, "Команды и чтение")
+Rel(driver_api, driver_mod, "Команды и чтение")
+Rel(res_api, res_svc, "Бронь, снятие брони")
+Rel(res_api, availability, "Доступность")
+Rel(res_svc, vehicle_mod, "Статус ТС")
+Rel(res_svc, driver_mod, "Статус водителя")
+Rel(vehicle_mod, fleet_db, "Схема vehicle и outbox", "SQL")
+Rel(driver_mod, fleet_db, "Схема driver и outbox", "SQL")
+Rel(res_svc, fleet_db, "Reservation", "SQL")
+Rel(availability, fleet_db, "Реплика", "SQL")
+Rel(relay, fleet_db, "Читает outbox", "SQL")
+Rel(relay, kafka, "fleet.events")
+
+SHOW_LEGEND()
+@enduml

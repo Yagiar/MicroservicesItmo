@@ -1,0 +1,59 @@
+@startuml c4-component-tracking
+!include <C4/C4_Component>
+
+title C4, уровень 3: компоненты Tracking Service (Ingest, Writer, Query)
+
+Container(ingest_gw, "Ingest Gateway", "Kong без БД", "Телеметрия от трекеров и водителей")
+Container(public_gw, "Public Gateway", "Kong без БД", "Запросы клиентов и диспетчеров")
+ContainerQueue(kafka, "Kafka", "Apache Kafka", "tracking.positions, route.events, tracking.milestones")
+ContainerDb(tracking_db, "Tracking Store", "Cassandra", "TrackingEvent, проекция заказ — транспорт — клиент")
+ContainerDb(tracking_cache, "Latest Positions", "Redis", "Последняя позиция ТС")
+
+Container_Boundary(ingest, "Tracking Ingest") {
+  Component(ingest_auth, "Auth Filter", "JWT, кэш JWKS", "Отправлять может только трекер или водитель")
+  Component(events_api, "Events API", "REST-контроллер", "POST /tracking/events, пакет отметок")
+  Component(normalizer, "Telemetry Normalizer", "ACL", "Приводит форматы трекеров к PositionReported")
+  Component(producer, "Position Producer", "Kafka producer, acks=all", "Пишет в tracking.positions по ключу vehicleId, при отказе Kafka отвечает 503")
+}
+
+Container_Boundary(writer, "Tracking Writer") {
+  Component(pos_consumer, "Position Consumer", "Kafka consumer", "tracking.positions, дубли отбрасываются по eventId")
+  Component(assign_consumer, "Assignment Consumer", "Kafka consumer", "route.events: ведёт проекцию заказ — транспорт — клиент")
+  Component(store_writer, "Event Store Writer", "CQL, QUORUM", "Пишет TrackingEvent в партицию vehicleId + день")
+  Component(latest_updater, "Latest Position Updater", "RESP", "Обновляет последнюю позицию, если отметка новее")
+  Component(milestones, "Milestone Detector", "доменная логика", "Выделяет вехи: груз забран, груз доставлен; публикует tracking.milestones")
+}
+
+Container_Boundary(query, "Tracking Query") {
+  Component(query_auth, "Auth Filter", "JWT, кэш JWKS", "Клиент видит только свои заказы")
+  Component(query_api, "Query API", "REST-контроллеры", "/tracking/shipments/..., /tracking/vehicles/...")
+  Component(access, "Access Checker", "сервис приложения", "Находит ТС по заказу через проекцию и проверяет владельца")
+  Component(reader, "Tracking Reader", "сервис приложения", "Последняя позиция из Redis, история и вехи из Cassandra")
+}
+
+Rel(ingest_gw, ingest_auth, "POST /tracking/events", "REST")
+Rel(ingest_auth, events_api, "Проверенный запрос")
+Rel(events_api, normalizer, "Отметки")
+Rel(normalizer, producer, "PositionReported")
+Rel(producer, kafka, "tracking.positions")
+
+Rel(kafka, pos_consumer, "tracking.positions")
+Rel(kafka, assign_consumer, "route.events")
+Rel(pos_consumer, store_writer, "Событие")
+Rel(pos_consumer, latest_updater, "Позиция")
+Rel(pos_consumer, milestones, "Вехи из отметок")
+Rel(assign_consumer, tracking_db, "Проекция", "CQL")
+Rel(store_writer, tracking_db, "CQL")
+Rel(latest_updater, tracking_cache, "RESP")
+Rel(milestones, kafka, "tracking.milestones")
+
+Rel(public_gw, query_auth, "GET /tracking/...", "REST")
+Rel(query_auth, query_api, "Проверенный запрос")
+Rel(query_api, access, "Проверка доступа")
+Rel(query_api, reader, "Чтение")
+Rel(access, tracking_db, "Проекция", "CQL")
+Rel(reader, tracking_cache, "Последняя позиция", "RESP")
+Rel(reader, tracking_db, "История и вехи", "CQL")
+
+SHOW_LEGEND()
+@enduml

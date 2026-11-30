@@ -9,7 +9,7 @@
 | Context Map | [diagrams/context-map.puml](diagrams/context-map.puml) |
 | Каталог микросервисов | [services.md](services.md) |
 | ADR-001 | [ADR-001-decomposition.md](ADR-001-decomposition.md) |
-| Схема C4 | контекст: [diagrams/c4-context.puml](diagrams/c4-context.puml), контейнеры: [diagrams/c4-container.puml](diagrams/c4-container.puml), компоненты: [diagrams/c4-component.puml](diagrams/c4-component.puml), развёртывание: [diagrams/c4-deployment.puml](diagrams/c4-deployment.puml) |
+| Схема C4 | контекст: [diagrams/c4-context.puml](diagrams/c4-context.puml); контейнеры: [diagrams/c4-container.puml](diagrams/c4-container.puml); компоненты по сервисам: [shipment](diagrams/c4-component-shipment.puml), [pricing](diagrams/c4-component-pricing.puml), [route](diagrams/c4-component-route.puml), [fleet](diagrams/c4-component-fleet.puml), [tracking](diagrams/c4-component-tracking.puml), [notification](diagrams/c4-component-notification.puml), [tiles](diagrams/c4-component-tiles.puml); развёртывание: [diagrams/c4-deployment.puml](diagrams/c4-deployment.puml) |
 
 Сборка картинок: `plantuml -charset UTF-8 -tpng diagrams/*.puml`
 

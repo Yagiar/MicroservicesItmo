@@ -1,4 +1,4 @@
-@startuml c4-component
+@startuml c4-component-shipment
 !include <C4/C4_Component>
 
 title C4, уровень 3: компоненты Shipment Service

@@ -1,0 +1,46 @@
+@startuml c4-component-tiles
+!include <C4/C4_Component>
+
+title C4, уровень 3: компоненты Tile Service
+
+Container(public_gw, "Public Gateway", "Kong без БД", "Тайлы и геокодинг для клиентов, кэширует тайлы")
+Container(route_api, "Route API", "REST API", "Матрица расстояний")
+Container(route_planner, "Route Planner", "воркер Kafka", "Геокодинг, путь, матрица")
+ContainerDb(tile_files, "Тайлы и граф дорог", "MBTiles, граф OSRM", "Файлы на томах подов, по версиям")
+ContainerDb(geo_index, "Индекс геокодинга", "PostgreSQL + PostGIS", "Адреса и объекты, по версиям")
+System_Ext(osm, "Выгрузка OpenStreetMap", "Файл региона, раз в неделю; во время работы не нужна")
+
+Container_Boundary(tiles, "Tile Service") {
+  Component(auth, "Auth Filter", "JWT, кэш JWKS", "Внутренние эндпоинты только с токеном сервиса")
+  Component(tile_api, "Tile API", "REST-контроллеры", "/tiles.json, /tiles/{version}/{z}/{x}/{y}.pbf, /styles")
+  Component(geo_api, "Geocoding API", "REST-контроллеры", "/geocode, /reverse")
+  Component(routing_api, "Routing API", "REST-контроллеры", "/directions, /matrix")
+  Component(tile_reader, "Tile Reader", "MBTiles", "Отдаёт тайл активной версии с Cache-Control: immutable")
+  Component(geocoder, "Geocoder", "SQL, PostGIS", "Поиск адреса и обратный геокодинг")
+  Component(engine, "Routing Engine", "OSRM", "Путь и матрица по графу дорог для типа ТС")
+  Component(versions, "Dataset Version Manager", "конфигурация", "Активная и предыдущая версии, переключение и откат; GET /dataset")
+  Component(importer, "Map Import Job", "пакетная задача", "Собирает новую версию тайлов, графа и индекса, проверяет её")
+}
+
+Rel(public_gw, auth, "Тайлы, геокодинг", "REST")
+Rel(route_api, auth, "POST /matrix", "REST")
+Rel(route_planner, auth, "/geocode, /directions, /matrix", "REST")
+Rel(auth, tile_api, "Запрос")
+Rel(auth, geo_api, "Запрос")
+Rel(auth, routing_api, "Запрос")
+Rel(tile_api, tile_reader, "Тайл")
+Rel(geo_api, geocoder, "Поиск")
+Rel(routing_api, engine, "Расчёт")
+Rel(tile_reader, versions, "Активная версия")
+Rel(geocoder, versions, "Активная версия")
+Rel(engine, versions, "Активная версия")
+Rel(tile_reader, tile_files, "Читает")
+Rel(engine, tile_files, "Граф дорог")
+Rel(geocoder, geo_index, "SQL")
+Rel(importer, osm, "Загружает выгрузку", "HTTPS")
+Rel(importer, tile_files, "Пишет новую версию")
+Rel(importer, geo_index, "Пишет новую версию", "SQL")
+Rel(importer, versions, "Переключает версию")
+
+SHOW_LEGEND()
+@enduml

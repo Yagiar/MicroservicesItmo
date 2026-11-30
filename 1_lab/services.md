@@ -323,7 +323,7 @@ Responsibility:
 
 Owned Data:
 TrackingEvent (неизменяемые записи)
-Проекция «заказ — транспорт» (копия из route.events)
+Проекция «заказ — транспорт — клиент» (копия из route.events, в RouteAssigned есть customerId; нужна для проверки доступа)
 Хранилище: Cassandra (партиция vehicleId + день, TTL 90 дней), Redis для последней позиции
 
 Data Owner:

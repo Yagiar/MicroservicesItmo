@@ -111,11 +111,35 @@ Shipment (с Cargo), Pricing, Route (API и воркер Route Planner), Fleet (
 
 ### Уровень 3. Компоненты
 
-Компоненты раскрыты для Shipment Service — центрального сервиса, который ведёт жизненный цикл заказа. Остальные сервисы устроены по тому же шаблону: проверка токена, API, сервис приложения, доменная модель, репозиторий с outbox, потребитель событий.
+Компонентная диаграмма раскрывает один сервис, поэтому их семь, по одной на сервис. У Route и Tracking несколько контейнеров, они показаны в одной схеме отдельными рамками.
 
-![C4, компоненты Shipment Service](diagrams/c4-component.png)
+**Shipment Service**: приём заказа, машина состояний, outbox, деградация до PRICE_PENDING. Исходник: [diagrams/c4-component-shipment.puml](diagrams/c4-component-shipment.puml).
 
-Исходник: [diagrams/c4-component.puml](diagrams/c4-component.puml).
+![C4, компоненты Shipment Service](diagrams/c4-component-shipment.png)
+
+**Pricing Service**: расчёт котировки, кэш оценок и котировок в Redis, тарифы в памяти. Исходник: [diagrams/c4-component-pricing.puml](diagrams/c4-component-pricing.puml).
+
+![C4, компоненты Pricing Service](diagrams/c4-component-pricing.png)
+
+**Route Service**: два контейнера: Route API и воркер Route Planner с сагой назначения. Исходник: [diagrams/c4-component-route.puml](diagrams/c4-component-route.puml).
+
+![C4, компоненты Route Service](diagrams/c4-component-route.png)
+
+**Fleet Service**: модули транспорта и водителей, атомарная бронь пары. Исходник: [diagrams/c4-component-fleet.puml](diagrams/c4-component-fleet.puml).
+
+![C4, компоненты Fleet Service](diagrams/c4-component-fleet.png)
+
+**Tracking Service**: три контейнера: Ingest, Writer, Query. Исходник: [diagrams/c4-component-tracking.puml](diagrams/c4-component-tracking.puml).
+
+![C4, компоненты Tracking Service](diagrams/c4-component-tracking.png)
+
+**Notification Service**: шаблоны, выбор канала, доставка с повторами, webhook провайдеров. Исходник: [diagrams/c4-component-notification.puml](diagrams/c4-component-notification.puml).
+
+![C4, компоненты Notification Service](diagrams/c4-component-notification.png)
+
+**Tile Service**: тайлы, геокодинг, расчёт пути, версии набора данных. Исходник: [diagrams/c4-component-tiles.puml](diagrams/c4-component-tiles.puml).
+
+![C4, компоненты Tile Service](diagrams/c4-component-tiles.png)
 
 ### Развёртывание
 
