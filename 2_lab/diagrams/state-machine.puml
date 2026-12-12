@@ -1,0 +1,44 @@
+@startuml
+hide empty description
+top to bottom direction
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 14
+skinparam titleFontSize 20
+skinparam state {
+  BackgroundColor #EAF2F6
+  BorderColor #4B697A
+  ArrowColor #375368
+  FontColor #182F3F
+}
+skinparam nodesep 38
+skinparam ranksep 44
+title Состояния заказа в Order
+
+state "RESERVING" as RESERVING
+state "AWAITING_PAYMENT" as AWAITING_PAYMENT
+state "AWAITING_ASSIGNMENT" as AWAITING_ASSIGNMENT
+state "READY_TO_DISPATCH" as READY_TO_DISPATCH
+state "DISPATCHED" as DISPATCHED #DBF1E6
+state "REFUNDING" as REFUNDING #FFF1D8
+state "RELEASING" as RELEASING #FFF1D8
+state "CANCELLED" as CANCELLED #F4E4DF
+
+[*] -down-> RESERVING : POST /orders
+RESERVING -down-> AWAITING_PAYMENT : StockReserved
+AWAITING_PAYMENT -down-> AWAITING_ASSIGNMENT : PaymentCharged
+AWAITING_ASSIGNMENT -down-> READY_TO_DISPATCH : DeliveryVerified
+READY_TO_DISPATCH -down-> DISPATCHED : OrderDispatched
+READY_TO_DISPATCH -left-> AWAITING_ASSIGNMENT : DeliveryInvalidated
+AWAITING_ASSIGNMENT -right-> REFUNDING : DeliveryRejected
+REFUNDING -up-> RELEASING : PaymentRefunded
+RELEASING -up-> CANCELLED : StockReleased
+AWAITING_PAYMENT -right-> RELEASING : PaymentDeclined
+RESERVING -right-> CANCELLED : StockRejected
+
+legend bottom
+  <b>DISPATCHED и CANCELLED</b> — конечные состояния.
+  <b>Тайм-аут или повтор результата</b> сохраняет текущее состояние.
+endlegend
+@enduml

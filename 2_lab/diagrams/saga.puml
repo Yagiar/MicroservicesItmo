@@ -1,0 +1,48 @@
+@startuml
+top to bottom direction
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 14
+skinparam titleFontSize 20
+skinparam ArrowColor #375368
+skinparam ArrowFontColor #263D4C
+skinparam rectangle {
+  RoundCorner 12
+  BorderColor #4B697A
+}
+skinparam nodesep 40
+skinparam ranksep 44
+title Saga заказа · решения оркестратора
+
+rectangle "<b>Создать заказ</b>\nOrder фиксирует первый шаг" as Created #EAF2F6
+rectangle "<b>ReserveStock → Pharmacy</b>\nВыделить товар, сохранить условия" as Reserve #EAF2F6
+rectangle "<b>ChargePayment → Payment</b>\nСписать сумму заказа" as Charge #EAF2F6
+rectangle "<b>AssignDelivery → Courier</b>\nПодобрать и проверить назначение" as Assign #EAF2F6
+rectangle "<b>DispatchOrder → Courier</b>\nСверить версии перед отправкой" as Dispatch #EAF2F6
+rectangle "<b>DISPATCHED</b>\nЗаказ передан на отправку" as Sent #DBF1E6
+
+rectangle "<b>RefundPayment → Payment</b>\nВернуть исходное списание" as Refund #FFF1D8
+rectangle "<b>ReleaseStock → Pharmacy</b>\nОсвободить исходный резерв" as Release #FFF1D8
+rectangle "<b>CANCELLED</b>\nOrder фиксирует причину отмены" as Cancel #F4E4DF
+
+Created -down-> Reserve
+Reserve -down-> Charge : StockReserved
+Charge -down-> Assign : PaymentCharged
+Assign -down-> Dispatch : DeliveryVerified
+Dispatch -down-> Sent : OrderDispatched
+Dispatch -left-> Assign : DeliveryInvalidated
+
+Assign -right-> Refund : DeliveryRejected
+Refund -up-> Release : PaymentRefunded
+Release -up-> Cancel : StockReleased
+Charge -right-> Release : PaymentDeclined
+Reserve -right-> Cancel : StockRejected
+
+legend bottom
+  <b>Переход.</b> Order сохраняет подтверждённый результат и следующую команду вместе.
+  <b>Тайм-аут команды.</b> Order повторяет её с прежним ключом и ждёт результата.
+  <b>Замена транспорта.</b> Courier сам проверяет новое назначение. При тайм-ауте этой проверки
+  Order запрашивает ReadDeliveryEvents после последнего применённого события.
+endlegend
+@enduml

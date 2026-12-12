@@ -1,0 +1,73 @@
+@startuml
+hide footbox
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 14
+skinparam titleFontSize 20
+skinparam sequence {
+  ArrowColor #30485B
+  LifeLineBorderColor #8D9CA6
+  ParticipantBorderColor #365568
+  ParticipantBackgroundColor #EAF2F6
+  GroupBorderColor #597080
+  GroupBackgroundColor #F1F4F6
+}
+title Заказ в аптеке · обмен сообщениями
+caption Межсервисные сообщения идут через брокер и содержат orderId. На стрелках показаны данные конкретного шага.
+
+actor "Клиент" as Client
+participant "Order\nоркестратор" as O
+participant "Pharmacy" as P
+participant "Payment" as M
+participant "Courier" as C
+
+Client -> O : POST /orders\nIdempotency-Key
+activate O
+O -> O : Сохранить заказ и ReserveStock в outbox
+O --> Client : 201 Created · orderId
+deactivate O
+O ->> P : ReserveStock
+P -->> O : StockReserved(reservationId, снимок условий, версия условий)
+O -> O : Сохранить резерв, снимок и версию
+O ->> M : ChargePayment
+opt Истёк срок ожидания оплаты
+  O ->> M : ChargePayment с прежним ключом
+  M -> M : Сверить исходное списание\nс провайдером
+end
+M -->> O : PaymentCharged
+O ->> C : AssignDelivery(reservationId, снимок условий, версия условий)
+
+alt Подходящее назначение найдено
+  C -> C : Проверить курьера и транспорт
+  C -->> O : №1 · DeliveryVerified(назначение v1, версия условий)
+  O ->> C : DispatchOrder(назначение v1, версия условий)
+  opt Машину заменили до отправки, результат новой проверки потерялся
+    C -> C : Аннулировать проверку v1,\nзаблокировать отправку по v1
+    C -->> O : №2 · DeliveryInvalidated
+    O -> O : Сохранить номер 2 и срок ожидания
+    C -> C : Проверить новую машину
+    C --x O : №3 · DeliveryVerified(назначение v2, версия условий)
+    O ->> C : По тайм-ауту · ReadDeliveryEvents(orderId, afterSeq=2)
+    C -->> O : DeliveryEvents [№3 · DeliveryVerified для v2]
+    O ->> C : DispatchOrder(назначение v2, версия условий)
+  end
+  C -> C : Сверить обе версии с проверкой,\nзафиксировать отправку
+  C -->> O : OrderDispatched(eventId, reservationId)
+  C -->> P : OrderDispatched(eventId, reservationId)
+  P -> P : Одна транзакция · inbox,\nACTIVE → CONSUMED и расход
+  note right of P
+    Подтверждение брокеру после фиксации.
+    Повтор события не меняет остаток.
+  end note
+else Подбор завершён без назначения
+  C -->> O : DeliveryRejected
+  O ->> M : RefundPayment
+  M -->> O : PaymentRefunded
+  O ->> P : ReleaseStock(reservationId)
+  P -->> O : StockReleased
+  O -> O : Зафиксировать CANCELLED
+end
+Client -> O : GET /orders/{orderId}
+O --> Client : Статус заказа
+@enduml
