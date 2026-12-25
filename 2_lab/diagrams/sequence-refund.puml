@@ -1,0 +1,53 @@
+@startuml
+hide footbox
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 14
+skinparam titleFontSize 20
+skinparam sequence {
+  ArrowColor #30485B
+  LifeLineBorderColor #8D9CA6
+  ParticipantBorderColor #365568
+  ParticipantBackgroundColor #EAF2F6
+  GroupBorderColor #597080
+  GroupBackgroundColor #F1F4F6
+}
+title 1. Доставка не назначена после оплаты · заказ 448-02
+participant "Order\nоркестратор" as O
+participant Pharmacy as P
+participant Payment as M
+participant "Платёжный\nпровайдер" as X #FFF1D8
+participant Courier as C
+
+note over O, M : Активный резерв R2. По платежу P2 списано 1 200 ₽.
+O ->> C : AssignDelivery(R2, условия, версия условий)
+C -> C : Закрыть подбор · подходящего транспорта нет
+C -->> O : DeliveryRejected
+O -> O : REFUNDING · записать RefundPayment в outbox
+O ->> M : RefundPayment(448-02, P2, 1 200 ₽)
+M -> M : Сохранить ключ F = (448-02, RefundPayment)\nи ссылку на списание P2
+M -> X : Вернуть 1 200 ₽ по платежу P2 · ключ F
+alt Возврат подтверждён сразу
+  X --> M : Возврат выполнен
+else Ответ потерян или возврат ещё в обработке
+  O ->> M : По тайм-ауту · повтор RefundPayment для P2
+  loop Пока исход неизвестен и остались попытки сверки
+    M -> X : Запросить статус возврата по F
+    X --> M : Статус возврата
+  end
+else Провайдер отклонил возврат
+  X --> M : Отказ и причина
+end
+break Возврат отклонён или итог остался неизвестным
+  M -> M : Передать F на ручную сверку
+  O -> O : Сохранить REFUNDING до подтверждения возврата
+end
+M -> M : Зафиксировать возврат и PaymentRefunded в outbox
+M -->> O : PaymentRefunded(P2)
+O -> O : RELEASING · записать ReleaseStock в outbox
+O ->> P : ReleaseStock(R2)
+P -> P : ACTIVE → RELEASED
+P -->> O : StockReleased(R2)
+O -> O : CANCELLED · сохранить причину DeliveryRejected
+@enduml

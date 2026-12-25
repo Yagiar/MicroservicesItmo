@@ -1,0 +1,54 @@
+@startuml
+hide footbox
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam defaultFontName SansSerif
+skinparam defaultFontSize 14
+skinparam titleFontSize 20
+skinparam sequence {
+  ArrowColor #30485B
+  LifeLineBorderColor #8D9CA6
+  ParticipantBorderColor #365568
+  ParticipantBackgroundColor #EAF2F6
+  GroupBorderColor #597080
+  GroupBackgroundColor #F1F4F6
+}
+title 3. После проверки назначили другой транспорт · заказ 448-04
+participant "Order\nоркестратор" as O
+queue "Брокер" as B
+participant Courier as C
+participant Pharmacy as P
+
+note over O, C : Оплата подтверждена. Условия резерва R4 версии u1.
+C ->> B : №1 · DeliveryVerified(v1, u1)
+B ->> O : №1 · DeliveryVerified(v1, u1)
+O ->> B : DispatchOrder(v1, u1)
+C -> C : Заменить машину на v2 и аннулировать проверку v1
+C ->> B : №2 · DeliveryInvalidated
+B ->> C : DispatchOrder(v1, u1)
+C -> C : Отклонить команду для v1 · текущее назначение v2
+B ->> O : №2 · DeliveryInvalidated
+O -> O : AWAITING_ASSIGNMENT · сохранить lastAppliedSeq = 2\nи срок ожидания проверки
+C -> C : Проверить назначение v2 по условиям u1
+alt Новая машина подходит
+  C ->> B : №3 · DeliveryVerified(v2, u1)
+  B --x O : №3 · результат потерян
+  O ->> B : По тайм-ауту · ReadDeliveryEvents(448-04, afterSeq=2)
+  B ->> C : ReadDeliveryEvents(448-04, afterSeq=2)
+  C -->> B : DeliveryEvents [№3 · DeliveryVerified(v2, u1)]
+  B -->> O : DeliveryEvents [№3 · DeliveryVerified(v2, u1)]
+  O -> O : READY_TO_DISPATCH · сохранить lastAppliedSeq = 3
+  O ->> B : DispatchOrder(v2, u1)
+  B ->> C : DispatchOrder(v2, u1)
+  C -> C : Сверить v2 и u1 с проверкой, зафиксировать отправку
+  C ->> B : №4 · OrderDispatched(eventId, R4)
+  B ->> O : №4 · OrderDispatched(eventId, R4)
+  O -> O : DISPATCHED
+  B ->> P : OrderDispatched(eventId, R4)
+  P -> P : ACTIVE → CONSUMED
+else Подбор окончательно закрыт без назначения
+  C ->> B : №3 · DeliveryRejected
+  B ->> O : №3 · DeliveryRejected
+  ref over O, P : Сценарий 1 · возврат, снятие резерва и отмена
+end
+@enduml

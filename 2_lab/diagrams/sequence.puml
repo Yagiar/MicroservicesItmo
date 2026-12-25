@@ -13,60 +13,67 @@ skinparam sequence {
   GroupBorderColor #597080
   GroupBackgroundColor #F1F4F6
 }
-title Заказ в аптеке · обмен сообщениями
-caption Межсервисные сообщения идут через брокер и содержат orderId. На стрелках показаны данные конкретного шага.
-
+title Заказ в аптеке · от создания до отправки
+caption Команды и события между сервисами идут через брокер. Payment вызывает провайдера по HTTPS.
 actor "Клиент" as Client
 participant "Order\nоркестратор" as O
 participant "Pharmacy" as P
 participant "Payment" as M
+participant "Платёжный\nпровайдер" as X #FFF1D8
 participant "Courier" as C
 
-Client -> O : POST /orders\nIdempotency-Key
-activate O
-O -> O : Сохранить заказ и ReserveStock в outbox
+Client -> O : POST /orders · Idempotency-Key
+O -> O : RESERVING · сохранить заказ\nи ReserveStock в outbox
 O --> Client : 201 Created · orderId
-deactivate O
-O ->> P : ReserveStock
-P -->> O : StockReserved(reservationId, снимок условий, версия условий)
-O -> O : Сохранить резерв, снимок и версию
-O ->> M : ChargePayment
-opt Истёк срок ожидания оплаты
-  O ->> M : ChargePayment с прежним ключом
-  M -> M : Сверить исходное списание\nс провайдером
+O ->> P : ReserveStock(orderId, позиции)
+break StockRejected · товара нет
+  P -->> O : StockRejected
+  O -> O : CANCELLED
 end
-M -->> O : PaymentCharged
-O ->> C : AssignDelivery(reservationId, снимок условий, версия условий)
-
-alt Подходящее назначение найдено
-  C -> C : Проверить курьера и транспорт
-  C -->> O : №1 · DeliveryVerified(назначение v1, версия условий)
-  O ->> C : DispatchOrder(назначение v1, версия условий)
-  opt Машину заменили до отправки, результат новой проверки потерялся
-    C -> C : Аннулировать проверку v1,\nзаблокировать отправку по v1
-    C -->> O : №2 · DeliveryInvalidated
-    O -> O : Сохранить номер 2 и срок ожидания
-    C -> C : Проверить новую машину
-    C --x O : №3 · DeliveryVerified(назначение v2, версия условий)
-    O ->> C : По тайм-ауту · ReadDeliveryEvents(orderId, afterSeq=2)
-    C -->> O : DeliveryEvents [№3 · DeliveryVerified для v2]
-    O ->> C : DispatchOrder(назначение v2, версия условий)
+P -->> O : StockReserved(reservationId, условия, версия условий)
+O -> O : AWAITING_PAYMENT · сохранить резерв и условия
+O ->> M : ChargePayment(orderId, сумма)
+M -> M : Сохранить ключ K = (orderId, ChargePayment)
+M -> X : Списать сумму заказа · ключ K
+alt Получен окончательный ответ
+  X --> M : Результат списания
+else Ответ потерян или платёж в обработке
+  loop Сценарий 2 · пока исход неизвестен и остались попытки
+    M -> X : Запросить статус по K
+    X --> M : Статус списания
   end
-  C -> C : Сверить обе версии с проверкой,\nзафиксировать отправку
-  C -->> O : OrderDispatched(eventId, reservationId)
-  C -->> P : OrderDispatched(eventId, reservationId)
-  P -> P : Одна транзакция · inbox,\nACTIVE → CONSUMED и расход
-  note right of P
-    Подтверждение брокеру после фиксации.
-    Повтор события не меняет остаток.
-  end note
-else Подбор завершён без назначения
-  C -->> O : DeliveryRejected
-  O ->> M : RefundPayment
-  M -->> O : PaymentRefunded
+end
+break Исход остаётся неизвестным после автоматических попыток
+  M -> M : Передать операцию на ручную сверку
+  O -> O : Сохранить AWAITING_PAYMENT
+end
+break Провайдер подтвердил отказ в списании
+  M -->> O : PaymentDeclined
+  O -> O : RELEASING
   O ->> P : ReleaseStock(reservationId)
   P -->> O : StockReleased
-  O -> O : Зафиксировать CANCELLED
+  O -> O : CANCELLED
+end
+M -->> O : PaymentCharged(paymentId)
+O -> O : AWAITING_ASSIGNMENT · сохранить paymentId
+O ->> C : AssignDelivery(reservationId, условия, версия условий)
+C -> C : Проверить курьера и транспорт
+alt Подбор закрыт без назначения
+  C -->> O : DeliveryRejected
+  ref over O, X : Сценарий 1 · возврат, снятие резерва и отмена
+else Назначение проверено
+  C -->> O : DeliveryVerified(v1, версия условий)
+  O -> O : READY_TO_DISPATCH
+  alt Назначение осталось прежним
+    O ->> C : DispatchOrder(v1, версия условий)
+    C -> C : Сверить обе версии с проверкой\nи зафиксировать отправку
+    C -->> O : OrderDispatched(eventId, reservationId)
+    C -->> P : OrderDispatched(eventId, reservationId)
+    P -> P : inbox, ACTIVE → CONSUMED\nи расход в одной транзакции
+    O -> O : DISPATCHED
+  else Машину заменили до обработки команды
+    ref over O, C : Сценарий 3 · отклонение команды v1 и проверка v2
+  end
 end
 Client -> O : GET /orders/{orderId}
 O --> Client : Статус заказа
