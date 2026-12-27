@@ -19,7 +19,7 @@ title Saga заказа · решения оркестратора
 rectangle "<b>Создать заказ</b>\nOrder фиксирует первый шаг" as Created #EAF2F6
 rectangle "<b>ReserveStock → Pharmacy</b>\nВыделить товар, сохранить условия" as Reserve #EAF2F6
 rectangle "<b>ChargePayment → Payment</b>\nСписать сумму заказа" as Charge #EAF2F6
-rectangle "<b>Ожидание проверки</b>\nCourier проверяет назначение" as Assign #EAF2F6
+rectangle "<b>AssignDelivery → Courier</b>\nОжидание проверки назначения" as Assign #EAF2F6
 rectangle "<b>DispatchOrder → Courier</b>\nСверить версии перед отправкой" as Dispatch #EAF2F6
 rectangle "<b>DISPATCHED</b>\nЗаказ передан на отправку" as Sent #DBF1E6
 
@@ -29,7 +29,7 @@ rectangle "<b>CANCELLED</b>\nOrder фиксирует причину отмен�
 
 Created -down-> Reserve
 Reserve -down-> Charge : StockReserved
-Charge -down-> Assign : PaymentCharged\nOrder → Courier: AssignDelivery
+Charge -down-> Assign : PaymentCharged
 Assign -down-> Dispatch : DeliveryVerified
 Dispatch -down-> Sent : OrderDispatched
 Dispatch -left-> Assign : DeliveryInvalidated
@@ -39,6 +39,14 @@ Refund -up-> Release : PaymentRefunded
 Release -up-> Cancel : StockReleased
 Charge -right-> Release : PaymentDeclined
 Reserve -right-> Cancel : StockRejected
+
+note left of Charge #FFF1D8
+  <b>Внешний платёжный провайдер</b>
+  Payment вызывает его по HTTPS
+  на шагах ChargePayment и RefundPayment.
+  При неопределённом исходе Payment
+  сверяет операцию по исходному ключу.
+end note
 
 legend bottom
   <b>Переход.</b> Order сохраняет подтверждённый результат и следующую команду вместе.

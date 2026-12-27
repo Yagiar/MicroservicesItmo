@@ -14,6 +14,7 @@ skinparam sequence {
   GroupBackgroundColor #F1F4F6
 }
 title 1. Доставка не назначена после оплаты · заказ 448-02
+caption Команды и события между сервисами передаются через брокер.
 participant "Order\nоркестратор" as O
 participant Pharmacy as P
 participant Payment as M
@@ -34,14 +35,20 @@ else Ответ потерян или возврат ещё в обработк�
   O ->> M : По тайм-ауту · повтор RefundPayment для P2
   loop Пока исход неизвестен и остались попытки сверки
     M -> X : Запросить статус возврата по F
-    X --> M : Статус возврата
+    X --> M : В обработке, возврат выполнен или отказ
   end
 else Провайдер отклонил возврат
   X --> M : Отказ и причина
 end
-break Возврат отклонён или итог остался неизвестным
+opt Автоматические попытки исчерпаны или провайдер вернул отказ
   M -> M : Передать F на ручную сверку
-  O -> O : Сохранить REFUNDING до подтверждения возврата
+  note over O, M : Пока полный возврат не подтверждён,\nзаказ в REFUNDING, резерв R2 активен.
+  ... Позднее, в ходе ручной сверки ...
+  M -> X : Сверить окончательный результат возврата по P2
+  X --> M : Подтверждён полный возврат или подтверждения пока нет
+end
+break Полный возврат всё ещё не подтверждён
+  O -> O : Остаться в REFUNDING
 end
 M -> M : Зафиксировать возврат и PaymentRefunded в outbox
 M -->> O : PaymentRefunded(P2)
@@ -49,5 +56,15 @@ O -> O : RELEASING · записать ReleaseStock в outbox
 O ->> P : ReleaseStock(R2)
 P -> P : ACTIVE → RELEASED
 P -->> O : StockReleased(R2)
-O -> O : CANCELLED · сохранить причину DeliveryRejected
+alt Order зафиксировал результат
+  O -> O : CANCELLED · сохранить причину DeliveryRejected
+else Order остановился между получением результата и фиксацией
+  note right of O : Сбой до записи результата в БД
+  O -> O : После перезапуска восстановить RELEASING
+  P -> P : Другой заказ резервирует упаковку как R5
+  O ->> P : По тайм-ауту · ReleaseStock(448-02, R2) с прежним ключом
+  P -> P : Найти сохранённый результат R2\nR5 остаётся активным, остаток прежний
+  P -->> O : StockReleased(R2)
+  O -> O : CANCELLED · сохранить причину DeliveryRejected
+end
 @enduml

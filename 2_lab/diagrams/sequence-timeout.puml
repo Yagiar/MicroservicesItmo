@@ -14,6 +14,7 @@ skinparam sequence {
   GroupBackgroundColor #F1F4F6
 }
 title 2. Деньги списаны, ответ потерян · заказ 448-03
+caption Команды и события между сервисами передаются через брокер.
 participant "Order\nоркестратор" as O
 participant Payment as M
 participant "Платёжный\nпровайдер" as X #FFF1D8
@@ -32,8 +33,14 @@ loop Пока исход неизвестен и остались попытки
   M -> X : Запросить статус по K
   X --> M : В обработке или списано (P3)
 end
-break Попытки исчерпаны, списание ещё не подтверждено
+opt Автоматические попытки исчерпаны, исход неизвестен
   M -> M : Передать K на ручную сверку
+  note over O, M : Пока списание не подтверждено,\nзаказ в AWAITING_PAYMENT, подбор не начат.
+  ... Позднее, в ходе ручной сверки ...
+  M -> X : Запросить окончательный статус по K
+  X --> M : Списание P3 подтверждено или исход ещё неизвестен
+end
+break Исход всё ещё неизвестен
   O -> O : Сохранить AWAITING_PAYMENT
 end
 M -> M : Сохранить P3 и PaymentCharged в outbox
@@ -48,7 +55,7 @@ C -> C : Проверить курьера и транспорт
 C -->> O : DeliveryVerified(v1, версия условий)
 O ->> C : DispatchOrder(v1, версия условий)
 C -> C : Сверить версии и зафиксировать отправку
-C -->> O : OrderDispatched(eventId, R3)
+C -->> O : OrderDispatched(eventId, R3, v1, версия условий)
 O -> O : DISPATCHED
 C -->> P : OrderDispatched(eventId, R3)
 P -> P : ACTIVE → CONSUMED · учесть расход один раз

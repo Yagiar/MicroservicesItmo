@@ -67,7 +67,7 @@ else Назначение проверено
   alt Назначение осталось прежним
     O ->> C : DispatchOrder(v1, версия условий)
     C -> C : Сверить обе версии с проверкой\nи зафиксировать отправку
-    C -->> O : OrderDispatched(eventId, reservationId)
+    C -->> O : OrderDispatched(eventId, reservationId, v1, версия условий)
     C -->> P : OrderDispatched(eventId, reservationId)
     P -> P : inbox, ACTIVE → CONSUMED\nи расход в одной транзакции
     O -> O : DISPATCHED

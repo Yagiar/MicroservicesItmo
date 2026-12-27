@@ -27,7 +27,18 @@ C -> C : Заменить машину на v2 и аннулировать пр�
 C ->> B : №2 · DeliveryInvalidated
 B ->> C : DispatchOrder(v1, u1)
 C -> C : Отклонить команду для v1 · текущее назначение v2
-B ->> O : №2 · DeliveryInvalidated
+alt Уведомление о замене дошло
+  B ->> O : №2 · DeliveryInvalidated
+else Уведомление задержалось
+  O ->> B : По тайм-ауту · повтор DispatchOrder(v1, u1)
+  B ->> C : DispatchOrder(v1, u1)
+  C -->> B : DispatchStale(currentVersion=v2, lastSeq=2)
+  B -->> O : DispatchStale(currentVersion=v2, lastSeq=2)
+  O ->> B : ReadDeliveryEvents(448-04, afterSeq=1)
+  B ->> C : ReadDeliveryEvents(448-04, afterSeq=1)
+  C -->> B : DeliveryEvents [№2 · DeliveryInvalidated]
+  B -->> O : DeliveryEvents [№2 · DeliveryInvalidated]
+end
 O -> O : AWAITING_ASSIGNMENT · сохранить lastAppliedSeq = 2\nи срок ожидания проверки
 C -> C : Проверить назначение v2 по условиям u1
 alt Новая машина подходит
@@ -41,8 +52,8 @@ alt Новая машина подходит
   O ->> B : DispatchOrder(v2, u1)
   B ->> C : DispatchOrder(v2, u1)
   C -> C : Сверить v2 и u1 с проверкой, зафиксировать отправку
-  C ->> B : №4 · OrderDispatched(eventId, R4)
-  B ->> O : №4 · OrderDispatched(eventId, R4)
+  C ->> B : №4 · OrderDispatched(eventId, R4, v2, u1)
+  B ->> O : №4 · OrderDispatched(eventId, R4, v2, u1)
   O -> O : DISPATCHED
   B ->> P : OrderDispatched(eventId, R4)
   P -> P : ACTIVE → CONSUMED

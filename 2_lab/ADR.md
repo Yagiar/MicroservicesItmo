@@ -39,13 +39,17 @@
 
 У заказа **448-02** аптека удерживает резерв `R2`, а Payment подтвердил списание `P2` на 1 200 ₽. Пока Courier подбирает транспорт, Order хранит эти идентификаторы и состояние `AWAITING_ASSIGNMENT`. Если Courier закрыл подбор с отказом, Order использует `P2` для полного возврата. Идентификатор `R2` понадобится после подтверждения возврата.
 
-Фрагмент обработчика показывает переходы от оплаты до отправки или отмены. До вызова Order проверяет `orderId` и отсекает повторы через inbox. Для прямого ответа на команду он также сверяет `operationId` с ключом ожидаемой операции. Все события Courier применяются в порядке записей журнала. Например, при замене машины Courier сам публикует `DeliveryInvalidated` и результат повторной проверки. Order принимает эти события по `orderId`, номеру записи и текущему шагу Saga, даже если в этот момент ждёт ответ на старую команду отправки.
+Псевдокод `next_step` выбирает переход и следующую команду для уже проверенного события. Внешний обработчик проверяет `orderId` и отсекает повторы через inbox. Для результатов Pharmacy и Payment он также сверяет `operationId` с ключом ожидаемой операции. События Courier применяются по порядковому номеру журнала, даже если в этот момент Order ждёт ответ на старую команду отправки. Внешний обработчик сохраняет данные события, новый статус и outbox одной транзакцией.
 
 Для `DeliveryVerified` Order сверяет версию условий со снимком из резерва. При расхождении он приостанавливает обработку события и передаёт обе версии на сверку. При переходе в `READY_TO_DISPATCH` Order сохраняет проверенную версию назначения вместе с командой отправки.
 
 ```python
 def next_step(order, event):
     match order.status, event.kind:
+        case "RESERVING", "StockReserved":
+            return "AWAITING_PAYMENT", ChargePayment(order.id, order.amount)
+        case "RESERVING", "StockRejected":
+            return "CANCELLED", None
         case "AWAITING_PAYMENT", "PaymentCharged":
             return "AWAITING_ASSIGNMENT", AssignDelivery(
                 order.id, order.reservation_id, order.conditions, order.conditions_version
@@ -58,7 +62,11 @@ def next_step(order, event):
             )
         case "READY_TO_DISPATCH", "DeliveryInvalidated":
             return "AWAITING_ASSIGNMENT", None
-        case "READY_TO_DISPATCH", "OrderDispatched" if event.reservation_id == order.reservation_id:
+        case "READY_TO_DISPATCH", "OrderDispatched" if (
+            event.reservation_id == order.reservation_id
+            and event.assignment_version == order.assignment_version
+            and event.conditions_version == order.conditions_version
+        ):
             return "DISPATCHED", None
         case "AWAITING_ASSIGNMENT", "DeliveryRejected":
             return "REFUNDING", RefundPayment(order.id, order.payment_id, order.amount)
@@ -70,9 +78,22 @@ def next_step(order, event):
             return order.status, None
 ```
 
-При `PaymentCharged` Order сохраняет `paymentId` из события. При `DeliveryInvalidated` Courier сам начинает новую проверку. Order сохраняет срок ожидания вместе с переходом в `AWAITING_ASSIGNMENT`. Если результат задержится, по тайм-ауту Order прочитает журнал Courier. [Диаграмма замены машины](diagrams/sequence-replacement.png)
+В той же транзакции Order сохраняет данные перехода: резерв и снимок условий из `StockReserved`, идентификатор списания из `PaymentCharged`, проверенную версию назначения из `DeliveryVerified` и причину отмены при отказе. При `DeliveryInvalidated` Courier сам начинает новую проверку. Order сохраняет срок ожидания и позицию в журнале. Если результат задержится, по тайм-ауту Order прочитает журнал Courier. [Диаграмма замены машины](diagrams/sequence-replacement.png)
 
 Если Order перезапустился после записи `RefundPayment(448-02, P2, 1200 ₽)`, команда уже есть в outbox. Повторный `DeliveryRejected` в состоянии `REFUNDING` пропускается. Только `PaymentRefunded` по списанию `P2` создаёт команду `ReleaseStock(448-02, R2)`. [Диаграмма возврата](diagrams/sequence-refund.png)
+
+Для заказа 448-02 полный проход через оркестратор выглядит так. Каждая строка фиксируется отдельной транзакцией Order.
+
+| Вход | Что сохраняет Order | Команда в outbox |
+|---|---|---|
+| `POST /orders` | `RESERVING`, сумма 1 200 ₽, версия Saga 1 | `ReserveStock` для позиций заказа |
+| `StockReserved(R2, u1)` | `AWAITING_PAYMENT`, резерв R2 и снимок условий u1, версия 2 | `ChargePayment` на 1 200 ₽ |
+| `PaymentCharged(P2)` | `AWAITING_ASSIGNMENT`, платёж P2, версия 3 | `AssignDelivery` для R2 с условиями u1 |
+| `DeliveryRejected`, запись №1 | `REFUNDING`, причина отказа и позиция 1 в журнале Courier, версия 4 | `RefundPayment` по P2 на 1 200 ₽ |
+| `PaymentRefunded(P2)` | `RELEASING`, подтверждение возврата, версия 5 | `ReleaseStock` для R2 |
+| `StockReleased(R2)` | `CANCELLED`, причина отмены, версия 6 | — |
+
+Номера версий в примере соответствуют проходу без срабатывания таймеров. При повторе команды обновление срока ожидания также увеличивает версию Saga.
 
 ## Восстановление оркестратора
 
@@ -86,3 +107,4 @@ def next_step(order, event):
 - При недоступности брокера работающий Order отвечает на `GET /orders/{orderId}` последним сохранённым статусом. Он может отставать от фактического результата у исполнителя. После восстановления обмена Order обработает накопившиеся события.
 - При полной недоступности Order клиент не может получить статус через API. После восстановления Order читает сохранённое состояние Saga и продолжает обработку незавершённых заказов.
 - Для эксплуатации нужны повторная публикация outbox, сверка зависших платежей и контроль возраста незавершённых шагов. Длительное отсутствие подтверждения требует разбора по `orderId` и ключу операции. Заказ остаётся на последнем подтверждённом шаге.
+- Между сервисами возможна временная несогласованность. Компенсации повторяются с исходными ключами, а их исполнители возвращают сохранённый результат. [Гарантии и восстановление](consistency.md)
