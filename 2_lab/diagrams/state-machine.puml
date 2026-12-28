@@ -25,11 +25,11 @@ state "REFUNDING" as REFUNDING #FFF1D8
 state "RELEASING" as RELEASING #FFF1D8
 state "CANCELLED" as CANCELLED #F4E4DF
 
-[*] -down-> RESERVING : POST /orders
+[*] -down-> RESERVING
 RESERVING -down-> AWAITING_PAYMENT : StockReserved
 AWAITING_PAYMENT -down-> AWAITING_ASSIGNMENT : PaymentCharged
-AWAITING_ASSIGNMENT -down-> READY_TO_DISPATCH : DeliveryVerified
-READY_TO_DISPATCH -down-> DISPATCHED : OrderDispatched
+AWAITING_ASSIGNMENT -down-> READY_TO_DISPATCH : DeliveryVerified\n[условия совпадают]
+READY_TO_DISPATCH -down-> DISPATCHED : OrderDispatched\n[резерв и версии совпадают]
 READY_TO_DISPATCH -left-> AWAITING_ASSIGNMENT : DeliveryInvalidated
 AWAITING_ASSIGNMENT -right-> REFUNDING : DeliveryRejected
 REFUNDING -up-> RELEASING : PaymentRefunded
@@ -37,8 +37,15 @@ RELEASING -up-> CANCELLED : StockReleased
 AWAITING_PAYMENT -right-> RELEASING : PaymentDeclined
 RESERVING -right-> CANCELLED : StockRejected
 
+DISPATCHED -down-> [*]
+state CancelEnd <<end>>
+CANCELLED -right-> CancelEnd
+
 legend bottom
-  <b>DISPATCHED и CANCELLED</b> — конечные состояния.
-  <b>Тайм-аут или повтор результата</b> сохраняет текущее состояние.
+  <b>Создание.</b> После POST /orders Order начинает Saga в RESERVING.
+  <b>Условия.</b> Версия условий совпадает с версией из резерва.
+  <b>Резерв и версии.</b> Совпадают идентификатор резерва, версия
+  назначения и версия условий. Расхождение требует сверки.
+  Тайм-аут и повтор результата не меняют статус заказа.
 endlegend
 @enduml

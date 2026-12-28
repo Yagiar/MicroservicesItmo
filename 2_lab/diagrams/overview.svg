@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="1030" viewBox="0 0 1120 1030" role="img" aria-labelledby="title desc">
+<title id="title">Доставка лекарств · решения Order</title>
+<desc id="desc">После резерва Payment сверяет исход списания до подтверждения или отказа. Только подтверждённая оплата запускает подбор. Замена требует повторной проверки. Лишь окончательный отказ Courier запускает возврат. Резерв снимают после подтверждения возврата или отказа в списании.</desc>
+<rect width="1120" height="1030" rx="18" fill="#f5f8fb"/>
+<g font-family="Arial, sans-serif">
+<text x="28" y="40" text-anchor="start" font-size="27" fill="#305c80" font-weight="700">Доставка лекарств</text>
+<text x="1090" y="39" text-anchor="end" font-size="17" fill="#305c80" font-weight="400">Вариант 448   /   Оркестратор Order</text>
+<rect x="360" y="72" width="320" height="75" rx="12" fill="#e5eff8" stroke="#305c80"/>
+<text x="520" y="102" text-anchor="middle" font-size="18" fill="#305c80" font-weight="700">Order → Pharmacy</text>
+<text x="520" y="128" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Создать заказ и запросить резерв</text>
+<path d="M680 110H770" stroke="#943e36" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(770 110) rotate(0)" fill="#943e36" d="M0 0L-10 -5V5Z"/>
+<text x="725" y="98" text-anchor="middle" font-size="15" fill="#943e36" font-weight="400">Отказ</text>
+<rect x="770" y="72" width="320" height="75" rx="12" fill="#fce7e3" stroke="#943e36"/>
+<text x="930" y="102" text-anchor="middle" font-size="18" fill="#943e36" font-weight="700">StockRejected</text>
+<text x="930" y="128" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Order отменяет заказ без оплаты.</text>
+<path d="M520 147V208" stroke="#305c80" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(520 208) rotate(90)" fill="#305c80" d="M0 0L-10 -5V5Z"/>
+<text x="535" y="183" text-anchor="start" font-size="16" fill="#305c80" font-weight="400">StockReserved</text>
+<rect x="360" y="208" width="320" height="75" rx="12" fill="#e5eff8" stroke="#305c80"/>
+<text x="520" y="238" text-anchor="middle" font-size="18" fill="#305c80" font-weight="700">Payment · ChargePayment</text>
+<text x="520" y="264" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Запросить списание по ключу K</text>
+<rect x="770" y="208" width="320" height="100" rx="12" fill="#fce7e3" stroke="#943e36"/>
+<text x="930" y="238" text-anchor="middle" font-size="18" fill="#943e36" font-weight="700">PaymentDeclined</text>
+<text x="930" y="264" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Pharmacy снимает резерв.</text>
+<text x="930" y="289" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">После StockReleased — отмена.</text>
+<path d="M520 283V350" stroke="#305c80" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(520 350) rotate(90)" fill="#305c80" d="M0 0L-10 -5V5Z"/>
+<rect x="360" y="350" width="320" height="75" rx="12" fill="#e5eff8" stroke="#305c80"/>
+<text x="520" y="380" text-anchor="middle" font-size="18" fill="#305c80" font-weight="700">Результат списания</text>
+<text x="520" y="406" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Каков статус у провайдера?</text>
+<path d="M360 390H302" stroke="#90500c" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(302 390) rotate(180)" fill="#90500c" d="M0 0L-10 -5V5Z"/>
+<rect x="22" y="340" width="280" height="125" rx="12" fill="#fff0d6" stroke="#90500c"/>
+<text x="162" y="370" text-anchor="middle" font-size="18" fill="#90500c" font-weight="700">AWAITING_PAYMENT</text>
+<text x="162" y="396" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Если исход неизвестен,</text>
+<text x="162" y="421" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Payment запрашивает статус</text>
+<text x="162" y="446" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">по K у провайдера.</text>
+<path d="M162 340V309H460V350" stroke="#90500c" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(460 350) rotate(90)" fill="#90500c" d="M0 0L-10 -5V5Z"/>
+<text x="158" y="291" text-anchor="middle" font-size="16" fill="#90500c" font-weight="700">Повторная сверка</text>
+<text x="162" y="486" text-anchor="middle" font-size="16" fill="#90500c" font-weight="400">Если попытки исчерпаны,</text>
+<text x="162" y="507" text-anchor="middle" font-size="16" fill="#90500c" font-weight="400">нужна ручная сверка.</text>
+<path d="M680 389H930V308" stroke="#943e36" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(930 308) rotate(-90)" fill="#943e36" d="M0 0L-10 -5V5Z"/>
+<text x="804" y="376" text-anchor="middle" font-size="16" fill="#943e36" font-weight="400">Отказ подтверждён</text>
+<path d="M520 425V510" stroke="#106a54" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(520 510) rotate(90)" fill="#106a54" d="M0 0L-10 -5V5Z"/>
+<text x="535" y="462" text-anchor="start" font-size="17" fill="#106a54" font-weight="700">PaymentCharged</text>
+<text x="535" y="486" text-anchor="start" font-size="16" fill="#305c80" font-weight="400">Order отправляет AssignDelivery</text>
+<rect x="360" y="510" width="320" height="100" rx="12" fill="#e5eff8" stroke="#305c80"/>
+<text x="520" y="540" text-anchor="middle" font-size="18" fill="#305c80" font-weight="700">Courier · подбор</text>
+<text x="520" y="566" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Проверить курьера и транспорт</text>
+<text x="520" y="591" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">по условиям резерва</text>
+<path d="M680 560H770" stroke="#943e36" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(770 560) rotate(0)" fill="#943e36" d="M0 0L-10 -5V5Z"/>
+<rect x="770" y="510" width="320" height="100" rx="12" fill="#fce7e3" stroke="#943e36"/>
+<text x="930" y="540" text-anchor="middle" font-size="18" fill="#943e36" font-weight="700">DeliveryRejected</text>
+<text x="930" y="566" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Courier окончательно закрыл</text>
+<text x="930" y="591" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">подбор и запретил отправку.</text>
+<path d="M520 610V685" stroke="#106a54" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(520 685) rotate(90)" fill="#106a54" d="M0 0L-10 -5V5Z"/>
+<text x="535" y="640" text-anchor="start" font-size="17" fill="#106a54" font-weight="700">DeliveryVerified</text>
+<text x="535" y="664" text-anchor="start" font-size="16" fill="#305c80" font-weight="400">Order отправляет DispatchOrder</text>
+<rect x="360" y="685" width="320" height="100" rx="12" fill="#e5eff8" stroke="#305c80"/>
+<text x="520" y="715" text-anchor="middle" font-size="18" fill="#305c80" font-weight="700">Courier · перед отправкой</text>
+<text x="520" y="741" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Сверить версии назначения</text>
+<text x="520" y="766" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">и условий в одной транзакции</text>
+<path d="M360 735H302" stroke="#90500c" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(302 735) rotate(180)" fill="#90500c" d="M0 0L-10 -5V5Z"/>
+<rect x="22" y="685" width="280" height="100" rx="12" fill="#fff0d6" stroke="#90500c"/>
+<text x="162" y="715" text-anchor="middle" font-size="18" fill="#90500c" font-weight="700">DeliveryInvalidated</text>
+<text x="162" y="741" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Назначение заменено.</text>
+<text x="162" y="766" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Проверка аннулирована.</text>
+<path d="M162 685V560H360" stroke="#90500c" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(360 560) rotate(0)" fill="#90500c" d="M0 0L-10 -5V5Z"/>
+<text x="250" y="546" text-anchor="middle" font-size="16" fill="#90500c" font-weight="700">Новая проверка</text>
+<path d="M520 785V881" stroke="#106a54" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(520 881) rotate(90)" fill="#106a54" d="M0 0L-10 -5V5Z"/>
+<text x="535" y="826" text-anchor="start" font-size="17" fill="#106a54" font-weight="700">OrderDispatched</text>
+<rect x="360" y="881" width="320" height="100" rx="12" fill="#dcf4ea" stroke="#106a54"/>
+<text x="520" y="911" text-anchor="middle" font-size="18" fill="#106a54" font-weight="700">DISPATCHED</text>
+<text x="520" y="937" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Order подтверждает отправку.</text>
+<text x="520" y="962" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Pharmacy учитывает расход.</text>
+<path d="M930 610V685" stroke="#90500c" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(930 685) rotate(90)" fill="#90500c" d="M0 0L-10 -5V5Z"/>
+<text x="945" y="652" text-anchor="start" font-size="16" fill="#90500c" font-weight="700">RefundPayment</text>
+<rect x="770" y="685" width="320" height="100" rx="12" fill="#fff0d6" stroke="#90500c"/>
+<text x="930" y="715" text-anchor="middle" font-size="18" fill="#90500c" font-weight="700">Payment · полный возврат</text>
+<text x="930" y="741" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">До подтверждения — REFUNDING.</text>
+<text x="930" y="766" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Payment сверяет статус возврата.</text>
+<path d="M930 785V881" stroke="#90500c" fill="none" stroke-width="2" stroke-linejoin="round"/><path transform="translate(930 881) rotate(90)" fill="#90500c" d="M0 0L-10 -5V5Z"/>
+<text x="945" y="827" text-anchor="start" font-size="16" fill="#90500c" font-weight="700">PaymentRefunded</text>
+<rect x="770" y="881" width="320" height="100" rx="12" fill="#fce7e3" stroke="#943e36"/>
+<text x="930" y="911" text-anchor="middle" font-size="18" fill="#943e36" font-weight="700">Pharmacy · снять резерв</text>
+<text x="930" y="937" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">После StockReleased</text>
+<text x="930" y="962" text-anchor="middle" font-size="16" fill="#18364c" font-weight="400">Order фиксирует CANCELLED.</text>
+</g></svg>

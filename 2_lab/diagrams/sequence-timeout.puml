@@ -40,23 +40,25 @@ opt Автоматические попытки исчерпаны, исход �
   M -> X : Запросить окончательный статус по K
   X --> M : Списание P3 подтверждено или исход ещё неизвестен
 end
-break Исход всё ещё неизвестен
+alt Исход всё ещё неизвестен
   O -> O : Сохранить AWAITING_PAYMENT
+else Списание P3 подтверждено
+  M -> M : Сохранить P3 и PaymentCharged в outbox
+  M ->> O : PaymentCharged(P3)
+  O -> O : AWAITING_ASSIGNMENT · записать AssignDelivery в outbox
+  opt Повторная доставка результата
+    M ->> O : PaymentCharged(P3)
+    O -> O : Пропустить повтор по inbox
+  end
+  O ->> C : AssignDelivery(R3, условия, версия условий)
+  C -> C : Проверить курьера и транспорт
+  C ->> O : DeliveryVerified(v1, версия условий)
+  O -> O : READY_TO_DISPATCH · сохранить проверенное назначение
+  O ->> C : DispatchOrder(v1, версия условий)
+  C -> C : Сверить версии и зафиксировать отправку
+  C ->> O : OrderDispatched(eventId, R3, v1, версия условий)
+  O -> O : DISPATCHED
+  C ->> P : OrderDispatched(eventId, R3)
+  P -> P : ACTIVE → CONSUMED · учесть расход один раз
 end
-M -> M : Сохранить P3 и PaymentCharged в outbox
-M -->> O : PaymentCharged(P3)
-O -> O : AWAITING_ASSIGNMENT · записать AssignDelivery в outbox
-opt Повторная доставка результата
-  M -->> O : PaymentCharged(P3)
-  O -> O : Пропустить повтор по inbox
-end
-O ->> C : AssignDelivery(R3, условия, версия условий)
-C -> C : Проверить курьера и транспорт
-C -->> O : DeliveryVerified(v1, версия условий)
-O ->> C : DispatchOrder(v1, версия условий)
-C -> C : Сверить версии и зафиксировать отправку
-C -->> O : OrderDispatched(eventId, R3, v1, версия условий)
-O -> O : DISPATCHED
-C -->> P : OrderDispatched(eventId, R3)
-P -> P : ACTIVE → CONSUMED · учесть расход один раз
 @enduml

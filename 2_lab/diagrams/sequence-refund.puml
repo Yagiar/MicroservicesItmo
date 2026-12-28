@@ -13,18 +13,13 @@ skinparam sequence {
   GroupBorderColor #597080
   GroupBackgroundColor #F1F4F6
 }
-title 1. Доставка не назначена после оплаты · заказ 448-02
+title 1. Компенсация после DeliveryRejected · пример 448-02
 caption Команды и события между сервисами передаются через брокер.
 participant "Order\nоркестратор" as O
 participant Pharmacy as P
 participant Payment as M
 participant "Платёжный\nпровайдер" as X #FFF1D8
-participant Courier as C
-
-note over O, M : Активный резерв R2. По платежу P2 списано 1 200 ₽.
-O ->> C : AssignDelivery(R2, условия, версия условий)
-C -> C : Закрыть подбор · подходящего транспорта нет
-C -->> O : DeliveryRejected
+note over O, X : Вход · DeliveryRejected. Резерв R2 активен, по P2 списано 1 200 ₽.
 O -> O : REFUNDING · записать RefundPayment в outbox
 O ->> M : RefundPayment(448-02, P2, 1 200 ₽)
 M -> M : Сохранить ключ F = (448-02, RefundPayment)\nи ссылку на списание P2
@@ -47,24 +42,25 @@ opt Автоматические попытки исчерпаны или про
   M -> X : Сверить окончательный результат возврата по P2
   X --> M : Подтверждён полный возврат или подтверждения пока нет
 end
-break Полный возврат всё ещё не подтверждён
+alt Полный возврат всё ещё не подтверждён
   O -> O : Остаться в REFUNDING
-end
-M -> M : Зафиксировать возврат и PaymentRefunded в outbox
-M -->> O : PaymentRefunded(P2)
-O -> O : RELEASING · записать ReleaseStock в outbox
-O ->> P : ReleaseStock(R2)
-P -> P : ACTIVE → RELEASED
-P -->> O : StockReleased(R2)
-alt Order зафиксировал результат
-  O -> O : CANCELLED · сохранить причину DeliveryRejected
-else Order остановился между получением результата и фиксацией
-  note right of O : Сбой до записи результата в БД
-  O -> O : После перезапуска восстановить RELEASING
-  P -> P : Другой заказ резервирует упаковку как R5
-  O ->> P : По тайм-ауту · ReleaseStock(448-02, R2) с прежним ключом
-  P -> P : Найти сохранённый результат R2\nR5 остаётся активным, остаток прежний
-  P -->> O : StockReleased(R2)
-  O -> O : CANCELLED · сохранить причину DeliveryRejected
+else Полный возврат подтверждён
+  M -> M : Зафиксировать возврат и PaymentRefunded в outbox
+  M ->> O : PaymentRefunded(P2)
+  O -> O : RELEASING · записать ReleaseStock в outbox
+  O ->> P : ReleaseStock(R2)
+  P -> P : ACTIVE → RELEASED
+  P ->> O : StockReleased(R2)
+  alt Order зафиксировал результат
+    O -> O : CANCELLED · сохранить причину DeliveryRejected
+  else Order остановился между получением результата и фиксацией
+    note right of O : Сбой до записи результата в БД
+    O -> O : После перезапуска восстановить RELEASING
+    P -> P : Другой заказ резервирует упаковку как R5
+    O ->> P : По тайм-ауту · ReleaseStock(448-02, R2) с прежним ключом
+    P -> P : Найти сохранённый результат R2\nR5 остаётся активным, остаток прежний
+    P ->> O : StockReleased(R2)
+    O -> O : CANCELLED · сохранить причину DeliveryRejected
+  end
 end
 @enduml

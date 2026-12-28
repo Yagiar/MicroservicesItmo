@@ -13,15 +13,14 @@ skinparam sequence {
   GroupBorderColor #597080
   GroupBackgroundColor #F1F4F6
 }
-title 3. После проверки назначили другой транспорт · заказ 448-04
+title 3. Замена транспорта · пример 448-04
 participant "Order\nоркестратор" as O
 queue "Брокер" as B
 participant Courier as C
 participant Pharmacy as P
 
-note over O, C : Оплата подтверждена. Условия резерва R4 версии u1.
-C ->> B : №1 · DeliveryVerified(v1, u1)
-B ->> O : №1 · DeliveryVerified(v1, u1)
+note over O, C : Вход · Order получил DeliveryVerified(v1, u1) для R4.
+O -> O : READY_TO_DISPATCH · lastAppliedSeq = 1
 O ->> B : DispatchOrder(v1, u1)
 C -> C : Заменить машину на v2 и аннулировать проверку v1
 C ->> B : №2 · DeliveryInvalidated
@@ -32,22 +31,22 @@ alt Уведомление о замене дошло
 else Уведомление задержалось
   O ->> B : По тайм-ауту · повтор DispatchOrder(v1, u1)
   B ->> C : DispatchOrder(v1, u1)
-  C -->> B : DispatchStale(currentVersion=v2, lastSeq=2)
-  B -->> O : DispatchStale(currentVersion=v2, lastSeq=2)
+  C ->> B : DispatchStale(currentVersion=v2, lastSeq=2)
+  B ->> O : DispatchStale(currentVersion=v2, lastSeq=2)
   O ->> B : ReadDeliveryEvents(448-04, afterSeq=1)
   B ->> C : ReadDeliveryEvents(448-04, afterSeq=1)
-  C -->> B : DeliveryEvents [№2 · DeliveryInvalidated]
-  B -->> O : DeliveryEvents [№2 · DeliveryInvalidated]
+  C ->> B : DeliveryEvents [№2 · DeliveryInvalidated]
+  B ->> O : DeliveryEvents [№2 · DeliveryInvalidated]
 end
 O -> O : AWAITING_ASSIGNMENT · сохранить lastAppliedSeq = 2\nи срок ожидания проверки
 C -> C : Проверить назначение v2 по условиям u1
 alt Новая машина подходит
   C ->> B : №3 · DeliveryVerified(v2, u1)
-  B --x O : №3 · результат потерян
+  B -x O : №3 · результат потерян
   O ->> B : По тайм-ауту · ReadDeliveryEvents(448-04, afterSeq=2)
   B ->> C : ReadDeliveryEvents(448-04, afterSeq=2)
-  C -->> B : DeliveryEvents [№3 · DeliveryVerified(v2, u1)]
-  B -->> O : DeliveryEvents [№3 · DeliveryVerified(v2, u1)]
+  C ->> B : DeliveryEvents [№3 · DeliveryVerified(v2, u1)]
+  B ->> O : DeliveryEvents [№3 · DeliveryVerified(v2, u1)]
   O -> O : READY_TO_DISPATCH · сохранить lastAppliedSeq = 3
   O ->> B : DispatchOrder(v2, u1)
   B ->> C : DispatchOrder(v2, u1)
@@ -60,6 +59,6 @@ alt Новая машина подходит
 else Подбор окончательно закрыт без назначения
   C ->> B : №3 · DeliveryRejected
   B ->> O : №3 · DeliveryRejected
-  ref over O, P : Сценарий 1 · возврат, снятие резерва и отмена
+  ref over O, P : Компенсация после DeliveryRejected (заказ 448-04)
 end
 @enduml

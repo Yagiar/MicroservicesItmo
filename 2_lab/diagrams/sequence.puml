@@ -26,53 +26,54 @@ Client -> O : POST /orders · Idempotency-Key
 O -> O : RESERVING · сохранить заказ\nи ReserveStock в outbox
 O --> Client : 201 Created · orderId
 O ->> P : ReserveStock(orderId, позиции)
-break StockRejected · товара нет
-  P -->> O : StockRejected
+alt Товара нет
+  P ->> O : StockRejected
   O -> O : CANCELLED
-end
-P -->> O : StockReserved(reservationId, условия, версия условий)
-O -> O : AWAITING_PAYMENT · сохранить резерв и условия
-O ->> M : ChargePayment(orderId, сумма)
-M -> M : Сохранить ключ K = (orderId, ChargePayment)
-M -> X : Списать сумму заказа · ключ K
-alt Получен окончательный ответ
-  X --> M : Результат списания
-else Ответ потерян или платёж в обработке
-  loop Сценарий 2 · пока исход неизвестен и остались попытки
-    M -> X : Запросить статус по K
-    X --> M : Статус списания
+else Резерв создан
+  P ->> O : StockReserved(reservationId, условия, версия условий)
+  O -> O : AWAITING_PAYMENT · сохранить резерв и условия
+  O ->> M : ChargePayment(orderId, сумма)
+  M -> M : Сохранить ключ K = (orderId, ChargePayment)
+  M -> X : Списать сумму заказа · ключ K
+  alt Получен окончательный ответ
+    X --> M : Результат списания
+  else Ответ потерян или платёж в обработке
+    loop Сценарий 2 · пока исход неизвестен и остались попытки
+      M -> X : Запросить статус по K
+      X --> M : Статус списания
+    end
   end
-end
-break Исход остаётся неизвестным после автоматических попыток
-  M -> M : Передать операцию на ручную сверку
-  O -> O : Сохранить AWAITING_PAYMENT
-end
-break Провайдер подтвердил отказ в списании
-  M -->> O : PaymentDeclined
-  O -> O : RELEASING
-  O ->> P : ReleaseStock(reservationId)
-  P -->> O : StockReleased
-  O -> O : CANCELLED
-end
-M -->> O : PaymentCharged(paymentId)
-O -> O : AWAITING_ASSIGNMENT · сохранить paymentId
-O ->> C : AssignDelivery(reservationId, условия, версия условий)
-C -> C : Проверить курьера и транспорт
-alt Подбор закрыт без назначения
-  C -->> O : DeliveryRejected
-  ref over O, X : Сценарий 1 · возврат, снятие резерва и отмена
-else Назначение проверено
-  C -->> O : DeliveryVerified(v1, версия условий)
-  O -> O : READY_TO_DISPATCH
-  alt Назначение осталось прежним
-    O ->> C : DispatchOrder(v1, версия условий)
-    C -> C : Сверить обе версии с проверкой\nи зафиксировать отправку
-    C -->> O : OrderDispatched(eventId, reservationId, v1, версия условий)
-    C -->> P : OrderDispatched(eventId, reservationId)
-    P -> P : inbox, ACTIVE → CONSUMED\nи расход в одной транзакции
-    O -> O : DISPATCHED
-  else Машину заменили до обработки команды
-    ref over O, C : Сценарий 3 · отклонение команды v1 и проверка v2
+  alt Исход остаётся неизвестным после автоматических попыток
+    M -> M : Передать операцию на ручную сверку
+    O -> O : Сохранить AWAITING_PAYMENT
+  else Провайдер подтвердил отказ в списании
+    M ->> O : PaymentDeclined
+    O -> O : RELEASING
+    O ->> P : ReleaseStock(reservationId)
+    P ->> O : StockReleased
+    O -> O : CANCELLED
+  else Списание подтверждено
+    M ->> O : PaymentCharged(paymentId)
+    O -> O : AWAITING_ASSIGNMENT · сохранить paymentId
+    O ->> C : AssignDelivery(reservationId, условия, версия условий)
+    C -> C : Проверить курьера и транспорт
+    alt Подбор закрыт без назначения
+      C ->> O : DeliveryRejected
+      ref over O, X : Компенсация после DeliveryRejected (сценарий 1)
+    else Назначение проверено
+      C ->> O : DeliveryVerified(v1, версия условий)
+      alt Назначение осталось прежним
+        O -> O : READY_TO_DISPATCH
+        O ->> C : DispatchOrder(v1, версия условий)
+        C -> C : Сверить обе версии с проверкой\nи зафиксировать отправку
+        C ->> O : OrderDispatched(eventId, reservationId, v1, версия условий)
+        C ->> P : OrderDispatched(eventId, reservationId)
+        P -> P : inbox, ACTIVE → CONSUMED\nи расход в одной транзакции
+        O -> O : DISPATCHED
+      else Машину заменили до обработки команды
+        ref over O, C : Замена транспорта (сценарий 3)
+      end
+    end
   end
 end
 Client -> O : GET /orders/{orderId}

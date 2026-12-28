@@ -41,7 +41,7 @@
 
 Псевдокод `next_step` выбирает переход и следующую команду для уже проверенного события. Внешний обработчик проверяет `orderId` и отсекает повторы через inbox. Для результатов Pharmacy и Payment он также сверяет `operationId` с ключом ожидаемой операции. События Courier применяются по порядковому номеру журнала, даже если в этот момент Order ждёт ответ на старую команду отправки. Внешний обработчик сохраняет данные события, новый статус и outbox одной транзакцией.
 
-Для `DeliveryVerified` Order сверяет версию условий со снимком из резерва. При расхождении он приостанавливает обработку события и передаёт обе версии на сверку. При переходе в `READY_TO_DISPATCH` Order сохраняет проверенную версию назначения вместе с командой отправки.
+Для `DeliveryVerified` Order сравнивает версию условий с версией из резерва. При расхождении внешний обработчик перехватывает `ConditionsVersionMismatch` и сохраняет событие с обеими версиями для сверки. Заказ остаётся в `AWAITING_ASSIGNMENT`, позиция `lastAppliedSeq` не меняется, команда отправки не создаётся. При совпадении Order сохраняет проверенную версию назначения вместе с командой отправки.
 
 ```python
 def next_step(order, event):
@@ -56,7 +56,9 @@ def next_step(order, event):
             )
         case "AWAITING_PAYMENT", "PaymentDeclined":
             return "RELEASING", ReleaseStock(order.id, order.reservation_id)
-        case "AWAITING_ASSIGNMENT", "DeliveryVerified" if event.conditions_version == order.conditions_version:
+        case "AWAITING_ASSIGNMENT", "DeliveryVerified":
+            if event.conditions_version != order.conditions_version:
+                raise ConditionsVersionMismatch(order.conditions_version, event.conditions_version)
             return "READY_TO_DISPATCH", DispatchOrder(
                 order.id, event.assignment_version, event.conditions_version
             )
